@@ -65,6 +65,23 @@ class DecodeTest(unittest.TestCase):
         self.assertAlmostEqual(float(z["ao"][0] - z["bo"][0]), 0.0001)
 
 
+class DailyTest(unittest.TestCase):
+    def test_year_file_offsets_and_sunday_fold(self):
+        sun = datetime(2021, 1, 3, tzinfo=UTC).timestamp() - datetime(2021, 1, 1, tzinfo=UTC).timestamp()
+        rows = [(int(sun), 100000, 100050, 99950, 100100, 1.0),              # Sunday stub
+                (int(sun) + 86400, 100050, 100200, 99900, 100150, 9.0)]       # Monday
+        raw = Path(tempfile.mkdtemp())
+        (raw / "EURUSD_2021_BID.bin").write_bytes(_month_blob(rows))
+        (raw / "EURUSD_2021_ASK.bin").write_bytes(_month_blob([(t, o + 5, c + 5, lo + 5, hi + 5, v) for t, o, c, lo, hi, v in rows]))
+        lh.build_daily(raw, "EURUSD", raw)
+        h = lh.load("EURUSD", raw, base="D1")
+        self.assertEqual(len(h.frames["D1"]), 1)                                # Sunday merged into Monday
+        self.assertEqual(datetime.fromtimestamp(h.h1["utc"][0], UTC).weekday(), 0)
+        self.assertAlmostEqual(h.frames["D1"].open[0], 1.0)                     # Sunday's open
+        self.assertAlmostEqual(h.frames["D1"].high[0], 1.0015)
+        self.assertAlmostEqual(h.frames["D1"].low[0], 0.999)
+
+
 class GridTest(unittest.TestCase):
     def test_d1_bars_close_on_new_york_rollover(self):
         h = synthetic()

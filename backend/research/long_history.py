@@ -116,6 +116,54 @@ def build(raw_dir: Path, symbol: str, out_dir: Path | None = None) -> Path:
     return path
 
 
+def decode_year(blob: bytes, year: int, scale: float) -> np.ndarray:
+    """Dukascopy yearly DAY candle file (offsets from 1 Jan 00:00 UTC) -> rows like decode_month."""
+    if not blob:
+        return np.empty((0, 6))
+    n = len(blob) // 24
+    start = datetime(year, 1, 1, tzinfo=UTC).timestamp()
+    rows = np.empty((n, 6))
+    for k, (t, o, c, lo, hi, v) in enumerate(struct.iter_unpack(">5if", blob[: n * 24])):
+        rows[k] = (start + t, o / scale, hi / scale, lo / scale, c / scale, v)
+    return rows
+
+
+def _fold_sundays(rows: np.ndarray) -> np.ndarray:
+    """Merge each Sunday (UTC) stub bar of a 5-day market into the following Monday bar."""
+    keep = np.ones(len(rows), dtype=bool)
+    for k in range(len(rows) - 1):
+        if datetime.fromtimestamp(rows[k, 0], UTC).weekday() == 6 and rows[k + 1, 0] - rows[k, 0] <= 86400:
+            rows[k + 1, 1] = rows[k, 1]
+            rows[k + 1, 2] = max(rows[k, 2], rows[k + 1, 2])
+            rows[k + 1, 3] = min(rows[k, 3], rows[k + 1, 3])
+            rows[k + 1, 5] += rows[k, 5]
+            keep[k] = False
+    return rows[keep]
+
+
+def build_daily(raw_dir: Path, symbol: str, out_dir: Path | None = None) -> Path:
+    """Yearly DAY candles (BID/ASK) -> <out>/<symbol>_D1.npz, same keys as build(). The day grid is
+    Dukascopy's 00:00 UTC (not the 17:00 New York rollover); Sunday stubs fold into Monday."""
+    out_dir = out_dir or data_dir()
+    sides = {}
+    for side in ("BID", "ASK"):
+        parts = [decode_year(p.read_bytes(), int(p.stem.split("_")[1]), price_scale(symbol))
+                 for p in sorted(raw_dir.glob(f"{symbol}_*_{side}.bin"))]
+        rows = np.concatenate(parts) if parts else np.empty((0, 6))
+        rows = rows[rows[:, 5] > 0]
+        sides[side] = rows if symbol in CRYPTO else _fold_sundays(rows.copy())
+    bid, ask = sides["BID"], sides["ASK"]
+    _, ib, ia = np.intersect1d(bid[:, 0], ask[:, 0], return_indices=True)
+    bid, ask = bid[ib], ask[ia]
+    keep = (ask[:, 1] >= bid[:, 1]) & (ask[:, 4] >= bid[:, 4])
+    bid, ask = bid[keep], ask[keep]
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = out_dir / f"{symbol}_D1.npz"
+    np.savez_compressed(path, utc=bid[:, 0], bo=bid[:, 1], bh=bid[:, 2], bl=bid[:, 3], bc=bid[:, 4],
+                        ao=ask[:, 1], ah=ask[:, 2], al=ask[:, 3], ac=ask[:, 4], vol=bid[:, 5])
+    return path
+
+
 def _ny_offset_hours(utc: np.ndarray) -> np.ndarray:
     """Hours to add to UTC to get New York local time, per timestamp (DST aware)."""
     days = np.unique((utc // 86400).astype(np.int64))
@@ -145,13 +193,25 @@ class History:
     h1: dict[str, np.ndarray]
     frames: dict[str, Frame] = field(default_factory=dict)
     tf_end: dict[str, np.ndarray] = field(default_factory=dict)  # per H1 index: index of the tf bar it closes, else -1
+    base: str = "H1"           # execution-bar timeframe of the `h1` arrays ("D1" when only daily data exists)
 
     @property
     def spread(self) -> np.ndarray:
         return self.h1["ao"] - self.h1["bo"]
 
 
-def load(symbol: str, directory: Path | None = None) -> History:
+def load(symbol: str, directory: Path | None = None, base: str = "H1") -> History:
+    """base="H1": hourly execution bars, H4/D1 on the New York grid. base="D1": daily bars only (UTC
+    grid); they are both the execution bars (`h1` arrays) and the only decision frame "D1"."""
+    if base == "D1":
+        z = np.load((directory or data_dir()) / f"{symbol}_D1.npz")
+        bars = {k: z[k] for k in z.files}
+        hist = History(symbol, bars, base="D1")
+        n = len(bars["utc"])
+        hist.frames["D1"] = Frame(bars["utc"], bars["bo"], bars["bh"], bars["bl"], bars["bc"], np.arange(n),
+                                  bars["ac"] - bars["bc"])
+        hist.tf_end["D1"] = np.arange(n)
+        return hist
     z = np.load((directory or data_dir()) / f"{symbol}.npz")
     h1 = {k: z[k] for k in z.files}
     hist = History(symbol, h1)
@@ -299,7 +359,7 @@ def simulate(hist: History, sig: Signal, commission: dict[str, float], cost_mult
     fr = hist.frames[sig.tf]
     j = int(fr.last_h1[sig.bar]) + 1               # first H1 bar after the decision close
     n = len(h["utc"])
-    if j >= n or h["utc"][j] - h["utc"][j - 1] > 4 * 86400:
+    if j >= n or h["utc"][j] - h["utc"][j - 1] > 5 * 86400:
         return None
     spread0 = (h["ao"][j] - h["bo"][j]) * cost_multiplier
     long = sig.long

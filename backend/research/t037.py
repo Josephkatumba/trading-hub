@@ -147,8 +147,11 @@ def rsi2_pullback(hist: lh.History, threshold: float, stop_atr: float) -> list[l
 
 
 def _trading_dates(hist: lh.History) -> list[datetime]:
+    """Trading date of each D1 bar: the New York date one second before the bar closes (works for the
+    17:00 New York grid and the 00:00 UTC Dukascopy grid alike)."""
     fr = hist.frames["D1"]
-    return [datetime.fromtimestamp(float(hist.h1["utc"][k]), UTC).astimezone(lh.NEW_YORK).date() for k in fr.last_h1]
+    step = 86400 if hist.base == "D1" else 3600
+    return [datetime.fromtimestamp(float(hist.h1["utc"][k]) + step - 1, UTC).astimezone(lh.NEW_YORK).date() for k in fr.last_h1]
 
 
 def turn_of_month(hist: lh.History, days_before: int, exit_day: int) -> list[lh.Signal]:
@@ -232,10 +235,16 @@ def cfg_key(family: str, cfg: dict[str, Any]) -> str:
     return family + "(" + ",".join(f"{k}={v}" for k, v in cfg.items()) + ")"
 
 
+D1_FAMILIES = ("B1_d1_donchian", "B2_d1_ema_trend", "B3_d1_rsi2", "B4_turn_of_month", "B6_d1_ibs")
+BASE = {"value": "H1"}          # set by main(): "D1" runs the daily families on daily execution bars
+
+
 def _family_job(symbol: str) -> tuple[str, dict[str, list[dict[str, Any]]]]:
-    hist = lh.load(symbol)
+    hist = lh.load(symbol, base=BASE["value"])
     res = {}
     for fam, (fn, _) in FAMILIES.items():
+        if hist.base == "D1" and fam not in D1_FAMILIES:
+            continue
         for cfg in configs(fam):
             key = cfg_key(fam, cfg)
             sigs = fn(hist, **cfg)
@@ -246,9 +255,13 @@ def _family_job(symbol: str) -> tuple[str, dict[str, list[dict[str, Any]]]]:
     return symbol, res
 
 
+def _set_base(value: str) -> None:
+    BASE["value"] = value
+
+
 def collect(job: Callable, symbols: tuple[str, ...]) -> dict[str, list[dict[str, Any]]]:
     pooled: dict[str, list] = defaultdict(list)
-    with multiprocessing.Pool(4) as pool:
+    with multiprocessing.Pool(4, initializer=_set_base, initargs=(BASE["value"],)) as pool:
         for symbol, res in pool.imap_unordered(job, symbols):
             print(f"  {symbol} done", flush=True)
             for k, v in res.items():
@@ -267,6 +280,8 @@ def select(pooled: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
     report: dict[str, Any] = {}
     test_p: dict[str, float] = {}
     for fam in FAMILIES:
+        if BASE["value"] == "D1" and fam not in D1_FAMILIES:
+            continue
         cfgs = configs(fam)
         rows = {}
         for cfg in cfgs:
@@ -350,7 +365,9 @@ def main(argv: list[str]) -> None:
         for k, v in rep.items():
             print(f"{k:34} full {_brief(v['full'])} | x2 E={v['full_x2'].get('expectancy_r')} | tr {v['train'].get('expectancy_r')} va {v['validation'].get('expectancy_r')} te {v['test'].get('expectancy_r')}")
     else:
-        pooled = collect(_family_job, lh.SYMBOLS)
+        if what == "families-d1":
+            BASE["value"] = "D1"
+        pooled = collect(_family_job, tuple(s for s in lh.SYMBOLS if (lh.data_dir() / (f"{s}_D1.npz" if BASE["value"] == "D1" else f"{s}.npz")).exists()))
         rep = select(pooled)
         for fam, e in rep.items():
             print(f"== {fam}: {e['verdict']}  chosen={e.get('chosen')}")
