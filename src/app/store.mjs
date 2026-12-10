@@ -12,6 +12,8 @@ const SOURCES = {
   lab:      { path: "/api/market/strategy-lab", every: 300000, timeout: 90000 },
   perf:     { path: "/api/market/performance", every: 300000, timeout: 90000 },
   scalper:  { path: "/api/scalper/summary", every: 30000, timeout: 15000 },
+  // Read-only cTrader Open API account link: broker-reported figures, refreshed every 3 s.
+  broker:   { path: "/api/broker/ctrader/account?closed_limit=50", every: 3000, timeout: 10000 },
   fundamentals: { path: "/api/market/fundamentals", every: 600000, timeout: 15000 },
   intel:    { path: "/api/intelligence/overview", every: 60000, timeout: 60000 },
   strategies: { path: "/api/intelligence/strategies", every: 300000, timeout: 60000 },

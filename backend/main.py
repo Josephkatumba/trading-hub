@@ -187,6 +187,8 @@ async def lifespan(_app: FastAPI):
     # Gold/Bitcoin intelligence briefings: preview generation only unless separately approved and flagged.
     from market_intel import briefings as intel_briefings
     intel_briefings.start(stop)
+    # Read-only cTrader Open API account link (DEMO only, OAuth "accounts" scope); idles until authorised.
+    ctrader_account = ctrader_openapi_service.start(stop)
     for thread in background:
         thread.start()
     try:
@@ -194,7 +196,7 @@ async def lifespan(_app: FastAPI):
     finally:
         stop.set()
         worker.join(timeout=5)
-        for thread in [notifier, quant_worker, *background]:
+        for thread in [notifier, quant_worker, ctrader_account, *background]:
             if thread is not None:
                 thread.join(timeout=5)
         # Serialize shutdown with scans and browser requests.
@@ -215,6 +217,9 @@ from product.api import router as product_router
 app.include_router(product_router)
 from intelligence_api import router as intelligence_router
 app.include_router(intelligence_router)
+from ctrader_openapi.api import router as ctrader_openapi_router
+from ctrader_openapi import service as ctrader_openapi_service
+app.include_router(ctrader_openapi_router)
 
 app.add_middleware(
     CORSMiddleware,

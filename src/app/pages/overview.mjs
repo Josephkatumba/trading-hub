@@ -4,9 +4,10 @@ import { FEATURED, lifecycleOf, radarRank, rCurve, rStats, tradeCurve, pnlSince,
 import { equityChart } from "../charts.mjs";
 import { getTrades, calculateMetrics } from "../../data.js";
 import { openMarket, openSignal } from "./common.mjs";
+import { brokerView, brokerPeriods } from "../brokerAccount.mjs";
 
 export const subtitle = "Command centre · live engine data";
-export const need = ["signals", "bank", "intel", "strategies"];
+export const need = ["signals", "bank", "intel", "strategies", "broker"];
 const DAY = 864e5;
 
 export function mount(root) {
@@ -43,16 +44,27 @@ export function mount(root) {
     const d = pnlSince(tCurve, DAY), w = pnlSince(tCurve, 7 * DAY), mo = pnlSince(tCurve, 30 * DAY);
     const last = tCurve.at(-1);
     const jsub = n => n.trades ? n.trades + " trade" + (n.trades === 1 ? "" : "s") : last ? "No trades · last " + fmt.date(last.t) : "No journal trades";
+    // Broker-reported figures (cTrader Open API) take precedence while the broker link is live.
+    const bv = brokerView(store.get("broker")), bp = brokerPeriods(bv);
+    const bcur = bv.account?.currency || "USD";
+    const bsub = x => `${x.trades} closed · broker deals${x.complete ? "" : " (history incomplete)"}`;
+    const pnlStat = (label, key, j, b) => b
+      ? stat({ label, value: `<span class="${tone(b.pnl)}">${fmt.money(b.pnl, bcur, true)}</span>`, num: b.pnl, key, sub: bsub(b), title: "Realised P&L from cTrader closing deals (broker-reported)" })
+      : stat({ label, value: `<span class="${tone(j.pnl)}">${fmt.money(j.pnl, "USD", true)}</span>`, num: j.pnl, key, sub: jsub(j) + " · journal" });
     $("ovStats").innerHTML = `<div class="stats">
-      ${Number.isFinite(eq)
+      ${bv.live && Number.isFinite(bv.metrics?.equity)
+        ? stat({ label: "Account equity", value: fmt.money(bv.metrics.equity, bcur), num: bv.metrics.equity, key: "eq", cls: "hero", sub: `cTrader ${bv.account?.is_live === false ? "demo" : ""} ${esc(bv.account?.trader_login ?? "")} · live · broker-reported`, title: "Broker balance + broker unrealised P&L (cTrader Open API)" })
+        : Number.isFinite(eq)
         ? stat({ label: "Account equity", value: fmt.money(eq, acct?.currency), num: eq, key: "eq", cls: "hero", sub: `cTrader ${acct?.is_live === false ? "demo" : ""} · ${Number.isFinite(age) && age < 180 ? "live" : "last report " + ago(Date.now() - age * 1000)}`, title: acct?.verification || "" })
         : stat({ label: "Account equity", value: '<span class="na">Unavailable</span>', sub: sc.status === "error" ? "cTrader journal unreachable" : "No broker account reported", cls: "hero" })}
-      ${stat({ label: "Today's P&L", value: `<span class="${tone(d.pnl)}">${fmt.money(d.pnl, "USD", true)}</span>`, num: d.pnl, key: "d", sub: jsub(d) })}
-      ${stat({ label: "Weekly P&L", value: `<span class="${tone(w.pnl)}">${fmt.money(w.pnl, "USD", true)}</span>`, num: w.pnl, key: "w", sub: jsub(w) })}
-      ${stat({ label: "Monthly P&L", value: `<span class="${tone(mo.pnl)}">${fmt.money(mo.pnl, "USD", true)}</span>`, num: mo.pnl, key: "m", sub: jsub(mo) })}
+      ${pnlStat("Today's P&L", "d", d, bp?.today)}
+      ${pnlStat(bp ? "This week's P&L" : "Weekly P&L", "w", w, bp?.week)}
+      ${pnlStat(bp ? "This month's P&L" : "Monthly P&L", "m", mo, bp?.month)}
       ${stat({ label: "Win rate", value: trades.length ? fmt.pct(m.winRate, 1, false) : '<span class="na">—</span>', sub: trades.length ? `${m.wins}W · ${m.losses}L · journal` : "No journal trades" })}
       ${stat({ label: "Max drawdown", value: trades.length ? `<span class="down">${fmt.money(-m.maxDrawdown)}</span>` : '<span class="na">—</span>', sub: "Peak-to-trough · journal" })}
-    </div>${sourceNote(`P&L, win rate and drawdown come from your executed-trade journal (${trades.length} trades; import more in Trade History). Equity is the broker-reported balance from the cTrader journal.`)}`;
+    </div>${sourceNote(bp
+      ? `Equity and today/week/month P&L are broker-reported (IC Markets via cTrader Open API, read-only; calendar ${esc(bp.timezone)}). Win rate and drawdown come from your executed-trade journal (${trades.length} trades). Signal and research results are hypothetical and shown separately below.`
+      : `Broker link not live${bv.reason ? " (" + esc(bv.reason) + ")" : ""}: P&L, win rate and drawdown come from your executed-trade journal (${trades.length} trades; import more in Trade History). Equity is the last report from the cTrader bot journal.`)}`;
   }
 
   let sparks = {}, sparksStarted = false;
@@ -166,13 +178,14 @@ export function mount(root) {
 
   drawStats(); drawMarkets(); drawRadar(); drawSignals(); drawHealth(); drawStrategies(); drawPerf(); loadSparks();
   return {
-    keys: ["radar", "signals", "bank", "health", "scalper", "intel", "strategies"],
+    keys: ["radar", "signals", "bank", "health", "scalper", "intel", "strategies", "broker"],
     update(k) {
       if (k === "radar") { loadSparks(); drawMarkets(); drawRadar(); }
       if (k === "signals") { drawSignals(); if (perfSource === "signals") drawPerf(); }
       if (k === "bank" || k === "strategies") drawStrategies();
       if (k === "intel") drawRadar();
       if (k === "health" || k === "scalper") { drawHealth(); if (k === "scalper") drawStats(); }
+      if (k === "broker") drawStats();
     },
     destroy() { chart?.destroy(); },
   };
