@@ -54,6 +54,12 @@ def _spans_weekend(a: float, b: float) -> bool:
     return False
 
 
+def _holiday(utc: float) -> bool:
+    """Christmas / New Year closures (Dec 24 -> Jan 2), when brokers close or thin out every market."""
+    d = datetime.fromtimestamp(utc, timezone.utc)
+    return (d.month == 12 and d.day >= 23) or (d.month == 1 and d.day <= 2)
+
+
 def audit_bars(bars: list[dict[str, Any]], timeframe: str, now_utc: float) -> dict[str, Any]:
     step = TF_SECONDS[timeframe]
     if not bars:
@@ -72,6 +78,8 @@ def audit_bars(bars: list[dict[str, Any]], timeframe: str, now_utc: float) -> di
             gaps["session"] += 1
         elif _spans_weekend(a, b):
             gaps["weekend"] += 1
+        elif _holiday(a):
+            gaps["holiday"] += 1
         else:
             gaps["long"] += 1
             long_gaps.append((a, delta))
@@ -202,3 +210,73 @@ if __name__ == "__main__":
     print(json.dumps(summary(audit_cache()), indent=1))
     print(json.dumps(audit_live_stores(), indent=1))
     os._exit(0)
+
+
+# ----- V8 integrity checks ------------------------------------------------------------------------------
+# Content checks beyond structure: timestamp alignment, abnormal prices, spread anomalies, session alignment
+# and cross-timeframe consistency. They read prices, so never run them on a sealed dataset.
+
+CRYPTO = ("BTCUSD", "ETHUSD")
+
+
+def integrity(bars: list[dict[str, Any]], timeframe: str, symbol: str = "") -> dict[str, Any]:
+    """Counts of suspicious bars. Nothing is repaired or filled: missing spread or volume stays missing."""
+    import math
+    import statistics
+    step = TF_SECONDS[timeframe]
+    if len(bars) < 3:
+        return {"bars": len(bars)}
+    # H4/D1 follow the broker's day (17:00 New York), so they are offset from UTC multiples by design
+    misaligned = sum(1 for b in bars if float(b["utc"]) % step) if step <= 3600 else None
+    rets = [abs(math.log(b2["close"] / b1["close"])) for b1, b2 in zip(bars, bars[1:]) if b1["close"] > 0 and b2["close"] > 0]
+    med = statistics.median([r for r in rets if r > 0] or [0.0])
+    jump_cut = max(25 * med, 0.01 if timeframe in ("M1", "M15") else 0.03)
+    jumps = [(bars[k + 1]["utc"], r) for k, r in enumerate(rets) if r > jump_cut]
+    ranges = [(b["high"] - b["low"]) / b["close"] for b in bars if b["close"] > 0]
+    med_rng = statistics.median([r for r in ranges if r > 0] or [0.0])
+    wide = sum(1 for r in ranges if med_rng and r > 40 * med_rng)
+    flat = sum(1 for b in bars if b["high"] == b["low"])
+    spreads = [float(b.get("spread") or 0) for b in bars]
+    nz = [s for s in spreads if s > 0]
+    med_sp = statistics.median(nz) if nz else None
+    spike_hours = [datetime.fromtimestamp(float(b["utc"]), timezone.utc).hour for b in bars
+                   if med_sp and float(b.get("spread") or 0) > 20 * med_sp]
+    rollover_spikes = sum(1 for h in spike_hours if h in (20, 21, 22, 23))
+    spread_spikes = len(spike_hours) - rollover_spikes          # outside the daily rollover widening
+    negative_spread = sum(1 for s in spreads if s < 0)
+    weekend = 0
+    if symbol.upper() not in CRYPTO:
+        for b in bars:
+            d = datetime.fromtimestamp(float(b["utc"]), timezone.utc)
+            if d.weekday() == 5 or (d.weekday() == 6 and d.hour < 20):
+                weekend += 1
+    hours = Counter(datetime.fromtimestamp(float(b["utc"]), timezone.utc).hour for b in bars) if step < 86400 else Counter()
+    return {"bars": len(bars), "misaligned_timestamps": misaligned, "abnormal_jumps": len(jumps),
+            "largest_jumps": [{"at": _iso(t), "log_return": round(r, 4)} for t, r in sorted(jumps, key=lambda x: -x[1])[:3]],
+            "abnormal_ranges": wide, "flat_bars": flat, "flat_share": round(flat / len(bars), 4),
+            "spread_recorded_share": round(len(nz) / len(bars), 4), "median_spread": med_sp,
+            "spread_spikes": spread_spikes, "rollover_spread_spikes": rollover_spikes, "negative_spread": negative_spread, "weekend_bars": weekend,
+            "hours_covered": len(hours)}
+
+
+def cross_timeframe(lower: list[dict[str, Any]], higher: list[dict[str, Any]], higher_tf: str, tol: float) -> dict[str, Any]:
+    """Aggregate `lower` into `higher_tf` buckets and compare closes/highs/lows with `higher` where both
+    are complete. A mismatch beyond `tol` (price units) suggests a timestamp or feed inconsistency."""
+    step = TF_SECONDS[higher_tf]
+    agg: dict[float, dict[str, float]] = {}
+    for b in lower:
+        k = float(b["utc"]) - float(b["utc"]) % step
+        a = agg.get(k)
+        if a is None:
+            agg[k] = {"high": b["high"], "low": b["low"], "close": b["close"]}
+        else:
+            a["high"], a["low"], a["close"] = max(a["high"], b["high"]), min(a["low"], b["low"]), b["close"]
+    compared = mism = 0
+    for h in higher:
+        a = agg.get(float(h["utc"]))
+        if a is None:
+            continue
+        compared += 1
+        if max(abs(a["close"] - h["close"]), abs(a["high"] - h["high"]), abs(a["low"] - h["low"])) > tol:
+            mism += 1
+    return {"compared": compared, "mismatched": mism, "mismatch_share": round(mism / compared, 4) if compared else None}

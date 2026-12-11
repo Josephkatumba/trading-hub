@@ -1,0 +1,56 @@
+{
+ "id": "H-B1",
+ "title": "breakout_v2 holds on the sealed 2022-2024 presample",
+ "family": "A compression breakout",
+ "concepts": [
+  "breakout",
+  "volatility compression",
+  "trend"
+ ],
+ "keywords": "breakout_v2 squeeze compression displacement breakout h4 trend presample",
+ "instruments": [
+  "NAS100",
+  "US500",
+  "GER40",
+  "BTCUSD",
+  "ETHUSD",
+  "GBPJPY",
+  "EURJPY",
+  "XAGUSD"
+ ],
+ "mechanism": "Volatility clusters: after a squeeze (ATR in the bottom 35% of 120 bars, range <= 2.5 ATR) a displacement close beyond the range, aligned with the H4 trend, marks the start of a new volatility regime in the trend direction; late participants extend the move.",
+ "rules": {
+  "signal": "strategy_bank.upgrades.breakout_v2, unchanged (bank-upgrades-v1)",
+  "entry": "next H1 open",
+  "stop": "rule's own (range midpoint or 1.5 ATR, >= 0.8 ATR)",
+  "target": "2R",
+  "exit": "signal_intel.h1sim conventions, time exit 120 bars",
+  "position": "one per symbol",
+  "invalidation": "Strategy Bank gates",
+  "costs": "effective spread = max(recorded spread, live floor; gold/silver 2.5 bp); stop slippage 0.5 x spread; commission per research/simulate.COMMISSION_PRICE; financing; stress at 2x"
+ },
+ "data": {
+  "independent": "the sealed presample (2022-01-01 -> 2024-08-13) fetched in the data-refresh window, groups indices (NAS100, US500, GER40), crypto (BTCUSD, ETHUSD), fx_crosses (GBPJPY, EURJPY) and metals (XAGUSD only; XAUUSD 2022-2024 was used by H-M4). H1 bars, H4/D1 resampled from H1. Opened ONLY through signal_intel.sealed.open_bars by this family.",
+  "sealed": [
+   "presample-2022-01_2024-08"
+  ],
+  "forward": "live Strategy Bank breakout_v2 signals after 2026-10-19 07:00 UTC (reported, not pooled)",
+  "excluded": "every span already used for breakout_v2: FX majors H1 2011-2024-08 and XAUUSD 2021-2024-08 (H-M4), the 2024-10..2026-10 baseline"
+ },
+ "comparator": "random entries with the same monthly LONG/SHORT mix, median stop distance and 2R target (h1sim.random_comparator, 1,000 draws)",
+ "power": "exploratory sd ~1.5R: 80% power for +0.20R needs ~350 trades; the presample is expected to give ~80-120. A null result is therefore weak evidence against; only a large effect can pass.",
+ "pass_criteria": [
+  "net expectancy > 0, one-sided weekly-block-bootstrap p, Holm across family v8-confirm-2026-12 (2 tests), < 0.05",
+  "expectancy > 0 at 2x costs",
+  "expectancy above the random comparator's 95th percentile",
+  "positive in >= 2 of the 3 calendar years 2022, 2023, 2024 (Jan-Aug)",
+  ">= 100 trades, otherwise INCONCLUSIVE"
+ ],
+ "max_configs": 1,
+ "holm_family": "v8-confirm-2026-12",
+ "family_size": 2,
+ "novelty": "First test of breakout_v2 on instruments/years it has never seen. Exploratory V8 work (data/research/v8/breakout_v2.json, spent spans) showed +0.20R that is only at the 82nd percentile of random entries; this test decides whether that was luck.",
+ "next_if_rejected": "Close breakout_v2 as a publishing candidate (keep EXPERIMENTAL for live recording); no variants on the presample.",
+ "author": "Claude (session for J. Katumba)",
+ "created": "2026-12-11"
+}
