@@ -7,7 +7,8 @@ Flags (each with the measured value):
   abnormal_frequency     more than policy.max_signals_per_week candidates passing the score in 7 days -> flag
   data_quality           > 20% of the last 50 candidates vetoed for stale quotes / data problems -> flag
   regime_shift           < 30% of the last 30 candidates in the strategy's design regime -> flag
-Suspension is automatic (fail-safe); re-activation never is (publication.stages).
+Suspension is automatic (fail-safe); abnormal frequency in PRODUCTION revokes production eligibility.
+Re-activation is never automatic from SUSPENDED (publication.stages).
 """
 from __future__ import annotations
 
@@ -67,6 +68,11 @@ def run(signals: dict[str, dict[str, Any]], decisions: list[dict[str, Any]], pol
             continue
         flags = evaluate(name, signals.values(), decisions, policy)
         severe = [f for f in flags if f["severity"] == "suspend"]
+        abnormal = [f for f in flags if f["flag"] == "abnormal_frequency"]
+        if not severe and abnormal and rec["to"] == "PRODUCTION":
+            # abnormal signal behaviour revokes production eligibility (back to VALIDATION, keeps paper-tracking)
+            stages._record(name, "VALIDATION", "monitor", f"production revoked: abnormal signal frequency {abnormal[0]['value']} in 7 days",
+                           {"flags": flags}, stage_path)
         if severe:
             stages.suspend(name, "; ".join(f"{f['flag']} {f['value']}" for f in severe), by="monitor",
                            evidence={"flags": flags}, path=stage_path)

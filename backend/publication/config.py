@@ -2,17 +2,27 @@
 by the forward record, not a guarantee of profitability.
 
 Environment (backend/.env, never committed):
-  TRADEDEN_PUBLICATION_ENABLED         "1" runs the publication worker with the engine (default off)
-  TRADEDEN_COMMUNITY_TELEGRAM_MODE     dry_run (default) | test | production
+  TRADEDEN_PUBLICATION_ENABLED         "1" starts the publication worker with the engine; "0" forbids it
+                                       entirely; unset (default): publication.governance starts it only
+                                       when publication is armed (publication.safety.status)
+  TRADEDEN_AUTONOMOUS_PROMOTION        "1" (default): publication.governance promotes and demotes strategies
+                                       on evidence alone; "0": promotion only by an administrator
+  TRADEDEN_PUBLICATION_EMERGENCY_STOP  "1" stops every community send immediately (also: CLI emergency-stop)
+  TRADEDEN_COMMUNITY_TELEGRAM_MODE     auto (default) | dry_run | test | production
+                                         auto        production once TRADEDEN_COMMUNITY_CHAT_ID is set AND the
+                                                     destination passed publication.safety.verify_telegram
+                                                     (bot rights + a delivered test message); else dry_run
                                          dry_run     render and log messages, send nothing
                                          test        send to TRADEDEN_COMMUNITY_TEST_CHAT_ID only
                                          production  send to TRADEDEN_COMMUNITY_CHAT_ID; also requires
-                                                     TRADEDEN_COMMUNITY_PRODUCTION_APPROVED=1
+                                                     TRADEDEN_COMMUNITY_PRODUCTION_APPROVED=1 or a valid
+                                                     verification
   TRADEDEN_COMMUNITY_BOT_TOKEN         bot token (falls back to TRADEDEN_TELEGRAM_BOT_TOKEN)
   TRADEDEN_COMMUNITY_CHAT_ID           the private channel / group id (e.g. -100...)
   TRADEDEN_COMMUNITY_TEST_CHAT_ID      a test destination (your own chat or a test group)
-  TRADEDEN_COMMUNITY_MANUAL_APPROVAL   "0" publishes gate-approved signals automatically; default "1":
-                                       each signal waits for an administrator's approval
+  TRADEDEN_COMMUNITY_MANUAL_APPROVAL   "1": each community signal waits for an administrator's approval;
+                                       default "0": gate-approved signals of PRODUCTION strategies publish
+                                       automatically (owner policy 2026-12-11)
   TRADEDEN_ADMIN_TOKEN                 required header X-TradeDen-Admin for admin API calls
                                        (if unset, admin endpoints are refused: fail closed)
 """
@@ -37,7 +47,7 @@ class Policy:
     max_cost_share: float = 0.25         # (spread + commission) / risk
     max_quote_age_s: float = 300.0
     # frequency (community scope; the paper scope has its own identical counters)
-    max_per_day: int = 3
+    max_per_day: int = 2                 # owner policy 2026-12-11: at most 2 a day initially
     max_per_strategy_per_day: int = 1
     platform_cooldown_min: int = 60
     symbol_cooldown_h: float = 4.0
@@ -86,17 +96,38 @@ def enabled() -> bool:
     return os.getenv("TRADEDEN_PUBLICATION_ENABLED", "").strip() == "1"
 
 
+# Strategies the owner has barred from automatic promotion, whatever their evidence.
+OWNER_HOLDS = {
+    "bollinger_reversion": "owner 2026-12-11: do not reactivate as a production candidate (H-M1 REJECTED)",
+}
+
+
 def telegram_mode() -> str:
-    mode = os.getenv("TRADEDEN_COMMUNITY_TELEGRAM_MODE", "dry_run").strip().lower()
-    if mode not in ("dry_run", "test", "production"):
+    mode = os.getenv("TRADEDEN_COMMUNITY_TELEGRAM_MODE", "auto").strip().lower()
+    if mode not in ("auto", "dry_run", "test", "production"):
         return "dry_run"
-    if mode == "production" and os.getenv("TRADEDEN_COMMUNITY_PRODUCTION_APPROVED", "").strip() != "1":
-        return "dry_run"     # production needs the separate owner approval flag
+    if mode in ("auto", "production"):
+        from publication import safety
+        verified = safety.telegram_verified()
+        if mode == "auto":
+            return "production" if verified and os.getenv("TRADEDEN_COMMUNITY_CHAT_ID", "").strip() else "dry_run"
+        if os.getenv("TRADEDEN_COMMUNITY_PRODUCTION_APPROVED", "").strip() != "1" and not verified:
+            return "dry_run"     # production needs the owner flag or a verified destination
     return mode
 
 
 def manual_approval() -> bool:
-    return os.getenv("TRADEDEN_COMMUNITY_MANUAL_APPROVAL", "1").strip() != "0"
+    return os.getenv("TRADEDEN_COMMUNITY_MANUAL_APPROVAL", "0").strip() == "1"
+
+
+def autonomous_promotion() -> bool:
+    return os.getenv("TRADEDEN_AUTONOMOUS_PROMOTION", "1").strip() != "0"
+
+
+def worker_setting() -> str:
+    """'on', 'off' or 'auto' (unset): see TRADEDEN_PUBLICATION_ENABLED above."""
+    v = os.getenv("TRADEDEN_PUBLICATION_ENABLED", "").strip()
+    return "on" if v == "1" else "off" if v == "0" else "auto"
 
 
 def fx_legs(symbol: str, direction: str) -> list[tuple[str, int]]:

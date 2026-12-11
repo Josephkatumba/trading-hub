@@ -294,10 +294,16 @@ class StageTests(Tmp):
         fwd = {"resolved": 80, "expectancy_r": 0.12, "profit_factor": 1.3, "max_drawdown_r": 5,
                "monte_carlo": {"p_drawdown_10r": 0.05}}
         self.assertTrue(stages.transition("x", "VALIDATION", "t", "paper ok", HIST_GOOD, fwd, path=p)["changed"])
-        r = stages.transition("x", "PRODUCTION", "t", "no approval", HIST_GOOD, fwd, path=p)
+        ind = {"verdict": "PROMISING", "expectancy_r": 0.2, "trades": 150, "source": "H-test"}
+        r = stages.transition("x", "PRODUCTION", "t", "thin forward stats", HIST_GOOD, fwd, owner_approved=True, path=p, independent=ind)
+        self.assertFalse(r["changed"])          # V8 policy: p-value, recent window and thirds are required too
+        fwd = {**fwd, "p_one_sided": 0.01, "recent_expectancy_r": 0.1, "thirds_positive": 3}
+        r = stages.transition("x", "PRODUCTION", "t", "no approval", HIST_GOOD, fwd, path=p, independent=ind)
         self.assertFalse(r["changed"])
-        self.assertIn("explicit owner approval", r["failed"])
-        self.assertTrue(stages.transition("x", "PRODUCTION", "t", "approved", HIST_GOOD, fwd, owner_approved=True, path=p)["changed"])
+        self.assertIn("approval: owner, or autonomous governance with every requirement above passed", r["failed"])
+        self.assertFalse(stages.transition("x", "PRODUCTION", "t", "no independent", HIST_GOOD, fwd, path=p,
+                                           independent={"verdict": "REJECTED", "expectancy_r": -0.1}, governance=True)["changed"])
+        self.assertTrue(stages.transition("x", "PRODUCTION", "t", "approved", HIST_GOOD, fwd, path=p, independent=ind, governance=True)["changed"])
 
     def test_negative_strategy_cannot_be_promoted_and_seed_never_reaches_production(self):
         p = self.root / "st.jsonl"

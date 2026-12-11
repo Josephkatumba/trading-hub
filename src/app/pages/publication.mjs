@@ -6,7 +6,7 @@ import * as store from "../store.mjs";
 import { esc, fmt, tone, badge, guard, empty, panel, stat, openDrawer, hbars, sourceNote } from "../ui.mjs";
 
 export const subtitle = "Publication gate, strategy lifecycle, signal performance and Telegram delivery";
-export const need = ["pubOverview", "pubStrategies", "pubPerf", "pubTelegram", "pubLeaderboard", "pubPaper", "pubPaperWeekly"];
+export const need = ["pubOverview", "pubStrategies", "pubPerf", "pubTelegram", "pubLeaderboard", "pubPaper", "pubPaperWeekly", "pubGovernance"];
 
 const STAGE_TONE = { PRODUCTION: "good", VALIDATION: "info", PAPER_TESTING: "info", EXPERIMENTAL: "muted", RESEARCH: "muted", SUSPENDED: "bad" };
 const OUT_TONE = { published: "good", paper: "info", awaiting_approval: "warn", watchlist: "warn", rejected: "muted" };
@@ -17,10 +17,11 @@ const rr = v => Number.isFinite(v) ? (v >= 0 ? "+" : "") + v.toFixed(2) + "R" : 
 
 export function mount(root) {
   root.innerHTML = `
-    <div class="ph"><div><h1>Signal Desk</h1><p>Every candidate from every strategy is scored 0–100 and checked against hard vetoes, the strategy's lifecycle stage and the frequency limits (at most 3 a day, cooldowns, no duplicates or correlated exposure, loss limits). Only PRODUCTION strategies may publish; PAPER_TESTING strategies are tracked internally to build forward evidence. A day with nothing good publishes nothing.</p></div></div>
+    <div class="ph"><div><h1>Signal Desk</h1><p>Strategies earn their own stage through evidence: every evening TradeDen's governance checks each strategy's historical, independent out-of-sample and forward paper record and promotes, demotes or suspends it automatically. Only PRODUCTION strategies may publish, at most 2 signals a day, and only to a verified Telegram destination. Candidates are still checked against hard vetoes, cooldowns, duplicates, correlated exposure and loss limits. A day with nothing good publishes nothing.</p></div></div>
     <div id="pdBanner"></div>
     <div class="stats s5" id="pdStats"></div>
     <div class="grid g-12 mt">
+      <div class="c-12">${panel({ kicker: "Autonomous governance", title: "Evidence-only promotion · publication safety · today's report", body: `<div id="pdGov"></div>` })}</div>
       <div class="c-12">${panel({ kicker: "Strategy lifecycle", title: "Research → Experimental → Paper testing → Validation → Production · Suspended", body: `<div id="pdStages"></div>` })}</div>
       <div class="c-12">${panel({ kicker: "Strategy leaderboard", title: "Every strategy on all the evidence: historical, independent out-of-sample, live forward", body: `<div class="tbl-wrap" id="pdBoard"></div>` })}</div>
       <div class="c-12">${panel({ kicker: "Paper record", title: "Every signal of a paper-testing strategy: levels, spread, score, gate verdict, outcome", body: `<div class="tbl-wrap" id="pdPaper"></div>` })}</div>
@@ -47,7 +48,29 @@ export function mount(root) {
       stat({ label: "Watchlist (70–79)", value: fmt.int(by.watchlist || 0) }),
       stat({ label: "Rejected today", value: fmt.int(by.rejected || 0) }),
     ].join("");
-    drawStages(); drawBoard(); drawPaper(); drawDecisions(); drawPerf(); drawOpen(); drawTelegram();
+    drawGov(); drawStages(); drawBoard(); drawPaper(); drawDecisions(); drawPerf(); drawOpen(); drawTelegram();
+  }
+
+  function drawGov() {
+    const g = store.data("pubGovernance");
+    if (!g) { $("pdGov").innerHTML = guard(store.get("pubGovernance"), () => "", "Governance"); return; }
+    const st = g.status || {}, rep = g.report || {};
+    const stop = st.emergency_stop || {};
+    const list = (rows, empty) => (rows || []).length
+      ? `<ul class="dsub">${rows.map(r => `<li><b>${esc(r.strategy)}</b> ${esc(r.from || "")} → ${esc(r.to || "")}${(r.failed || []).length ? " — " + esc(r.failed.slice(0, 2).join("; ")) : ""}</li>`).join("")}</ul>`
+      : `<div class="dsub">${empty}</div>`;
+    $("pdGov").innerHTML = `<div class="banner">
+        ${badge(st.armed ? "Publication ARMED" : "Publication not armed", st.armed ? "warn" : "muted")}
+        ${badge(stop.active ? "EMERGENCY STOP ON" : "Emergency stop off", stop.active ? "bad" : "good")}
+        ${badge(st.telegram_verified ? "Destination verified" : "Destination not verified", st.telegram_verified ? "good" : "muted")}
+        ${badge("Data quality " + ((st.data_quality || {}).ok ? "OK" : "unreliable"), (st.data_quality || {}).ok ? "good" : "bad")}
+        <div>${st.armed ? "Production signals will publish automatically." : "Nothing will be published: " + esc((st.reasons || []).join("; "))}</div></div>
+      <div class="grid g-12 mt">
+        <div class="c-4"><h3>Promoted today</h3>${list(rep.promoted, "none")}</div>
+        <div class="c-4"><h3>Demoted or suspended today</h3>${list([...(rep.demoted || []), ...(rep.suspended || [])], "none")}</div>
+        <div class="c-4"><h3>Production</h3><div class="dsub">${esc((st.production_strategies || []).join(", ") || "none: no strategy has earned it")}</div>
+          <div class="dsub">Last run: ${esc(rep.run_id || "not yet run today (22:30 EAT)")} · ${fmt.int(rep.evaluated || 0)} evaluated · ${fmt.int((rep.rejected || []).length)} did not earn their next stage</div></div>
+      </div>`;
   }
 
   function drawStages() {

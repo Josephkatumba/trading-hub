@@ -4,9 +4,9 @@ Only PRODUCTION strategies may publish to the community. PAPER_TESTING and VALID
 run through exactly the same scoring and gate, but their signals are tracked internally as paper
 signals and never sent; that paper record is the forward evidence promotion needs.
 
-Promotion is never automatic: an administrator asks for it, the evidence check below runs, and the
-request is refused unless every requirement passes (PRODUCTION also needs explicit owner approval).
-Suspension is the one automatic transition (fail-safe direction), made by publication.monitor.
+Promotion is earned by evidence (owner policy 2026-12-11): publication.governance asks for the next step
+of every strategy each day and the check below decides; an administrator's request runs the same check.
+No requirement can be waived. Suspension and demotion are automatic too (publication.monitor, governance).
 
 Minimum evidence (all R after spread, commission and slippage):
   PAPER_TESTING  historical >= 100 trades and >= 30 in the untouched test period; expectancy > 0 in
@@ -15,7 +15,10 @@ Minimum evidence (all R after spread, commission and slippage):
                  the policy limit, and walk-forward >= 2/3 folds positive historically
   PRODUCTION     evidence tier VALIDATED (sample, out-of-sample, Holm-adjusted significance, 2x costs,
                  walk-forward); >= 60 resolved paper signals, expectancy >= 0.05R, profit factor >= 1.10;
-                 Monte Carlo risk of a 10R drawdown within the next 100 signals below 20%; owner approval
+                 Monte Carlo risk of a 10R drawdown within the next 100 signals below 20%; and (V8 policy)
+                 a PASSING independent out-of-sample test, forward one-sided p < 0.05, the last 20 forward
+                 signals positive, >= 2 of 3 chronological forward thirds positive, paper drawdown within
+                 policy, not held by the owner; approved by the owner or by autonomous governance
 History is append-only (strategy_stages.jsonl): every change keeps who, when, why and the evidence.
 """
 from __future__ import annotations
@@ -31,7 +34,13 @@ STAGES = ("RESEARCH", "EXPERIMENTAL", "PAPER_TESTING", "VALIDATION", "PRODUCTION
 NEXT = {"RESEARCH": "EXPERIMENTAL", "EXPERIMENTAL": "PAPER_TESTING", "PAPER_TESTING": "VALIDATION",
         "VALIDATION": "PRODUCTION"}
 FORWARD_VALIDATION = {"resolved": 30, "expectancy_r": 0.0}
-FORWARD_PRODUCTION = {"resolved": 60, "expectancy_r": 0.05, "profit_factor": 1.10, "mc_dd_r": 10.0, "mc_max_prob": 0.20}
+FORWARD_PRODUCTION = {"resolved": 60, "expectancy_r": 0.05, "profit_factor": 1.10, "mc_dd_r": 10.0, "mc_max_prob": 0.20,
+                      "p_max": 0.05, "recent_min": 0.0, "thirds_min": 2}
+PASSING_VERDICTS = ("PROMISING", "PASS", "PASSED", "SUPPORTED", "CONFIRMED", "VALIDATED")
+
+
+def independent_passes(ind: dict[str, Any] | None) -> bool:
+    return bool(ind) and ind.get("verdict") in PASSING_VERDICTS and (ind.get("expectancy_r") or 0) > 0
 
 
 def stages_file() -> Path:
@@ -69,7 +78,8 @@ def _hist_checks(hist: dict[str, Any] | None) -> dict[str, Any]:
 
 
 def check(strategy: str, target: str, hist: dict[str, Any] | None, forward: dict[str, Any] | None,
-          owner_approved: bool = False, path: Path | None = None, independent: dict[str, Any] | None = None) -> dict[str, Any]:
+          owner_approved: bool = False, path: Path | None = None, independent: dict[str, Any] | None = None,
+          governance: bool = False) -> dict[str, Any]:
     """Whether `strategy` may move to `target` now. Returns {allowed, passed, failed}."""
     cur = stage_of(strategy, path)
     passed, failed = [], []
@@ -111,22 +121,31 @@ def check(strategy: str, target: str, hist: dict[str, Any] | None, forward: dict
         req((f.get("profit_factor") or 0) >= FORWARD_PRODUCTION["profit_factor"], f"paper profit factor {f.get('profit_factor')} >= 1.10")
         mc = (f.get("monte_carlo") or {}).get("p_drawdown_10r")
         req(mc is not None and mc < FORWARD_PRODUCTION["mc_max_prob"], f"Monte Carlo P(10R drawdown in 100 signals) {mc} < 0.20")
-        req(owner_approved, "explicit owner approval")
+        req(independent_passes(independent), f"independent out-of-sample test PASSED (now: {(independent or {}).get('verdict') or 'not run'})")
+        pv = f.get("p_one_sided")
+        req(pv is not None and pv < FORWARD_PRODUCTION["p_max"], f"forward statistical evidence: one-sided p {pv} < 0.05")
+        rec = f.get("recent_expectancy_r")
+        req(rec is not None and rec > FORWARD_PRODUCTION["recent_min"], f"no recent deterioration: last 20 forward signals {rec}R > 0")
+        th = f.get("thirds_positive")
+        req(th is not None and th >= FORWARD_PRODUCTION["thirds_min"], f"robust over time: {th} of 3 forward thirds positive (>= 2)")
+        from publication.config import OWNER_HOLDS
+        req(strategy not in OWNER_HOLDS, f"not held by the owner{': ' + OWNER_HOLDS[strategy] if strategy in OWNER_HOLDS else ''}")
+        req(owner_approved or governance, "approval: owner, or autonomous governance with every requirement above passed")
     return {"allowed": not failed, "passed": passed, "failed": failed, "from": cur}
 
 
 def transition(strategy: str, target: str, by: str, reason: str, hist: dict[str, Any] | None = None,
                forward: dict[str, Any] | None = None, owner_approved: bool = False, path: Path | None = None,
-               independent: dict[str, Any] | None = None) -> dict[str, Any]:
+               independent: dict[str, Any] | None = None, governance: bool = False) -> dict[str, Any]:
     if target not in STAGES:
         raise ValueError(f"unknown stage {target}")
     if independent is None:
         from publication.leaderboard import independent_results
         independent = independent_results().get(strategy)
-    result = check(strategy, target, hist, forward, owner_approved, path, independent)
+    result = check(strategy, target, hist, forward, owner_approved, path, independent, governance)
     if not result["allowed"]:
         return {**result, "changed": False}
-    rec = _record(strategy, target, by, reason, {"check": result, "forward": forward}, path)
+    rec = _record(strategy, target, by, reason, {"check": result, "forward": forward, "independent": independent}, path)
     return {**result, "changed": True, "record": rec}
 
 

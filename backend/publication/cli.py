@@ -16,6 +16,11 @@
   python -m publication.cli suspend <strategy> "reason"
   python -m publication.cli summary daily|weekly         queue a performance summary
   python -m publication.cli deliver                      one delivery pass now
+  python -m publication.cli governance-run [--dry-run]   autonomous promotion/demotion pass now
+  python -m publication.cli governance-report [--date YYYY-MM-DD]
+  python -m publication.cli publication-status           is community publishing armed, and why not
+  python -m publication.cli emergency-stop on|off ["reason"]
+  python -m publication.cli telegram-verify [--send-test]  check destination + bot rights (+ test message)
 
 Reads backend/.env like the engine. Never prints the bot token.
 """
@@ -58,6 +63,11 @@ def main() -> None:
     p = sub.add_parser("promote"); p.add_argument("strategy"); p.add_argument("stage"); p.add_argument("reason")
     p.add_argument("--owner-approved", action="store_true")
     p = sub.add_parser("suspend"); p.add_argument("strategy"); p.add_argument("reason")
+    p = sub.add_parser("governance-run"); p.add_argument("--dry-run", action="store_true")
+    p = sub.add_parser("governance-report"); p.add_argument("--date")
+    sub.add_parser("publication-status")
+    p = sub.add_parser("emergency-stop"); p.add_argument("state", choices=("on", "off")); p.add_argument("reason", nargs="?", default="")
+    p = sub.add_parser("telegram-verify"); p.add_argument("--send-test", action="store_true")
     p = sub.add_parser("summary"); p.add_argument("period", choices=("daily", "weekly"))
     p = sub.add_parser("paper-sync"); p.add_argument("--since", default=None)
     p = sub.add_parser("paper-report"); p.add_argument("period", choices=("daily", "weekly", "monthly")); p.add_argument("--strategy")
@@ -131,6 +141,25 @@ def main() -> None:
     elif a.cmd == "paper-sync":
         from publication import paper
         out(paper.sync(**({"since": a.since} if a.since else {})))
+    elif a.cmd == "governance-run":
+        from publication import governance
+        r = governance.run(dry_run=a.dry_run)
+        if not a.dry_run:
+            governance.report()
+        out({**{k: r[k] for k in ("run_id", "dry_run", "autonomy", "counts")},
+             "changes": [{k: x[k] for k in ("strategy", "action", "from", "to", "failed")} for x in r["rows"] if x["action"] in ("promoted", "demoted", "suspended")]})
+    elif a.cmd == "governance-report":
+        from publication import governance
+        print(governance.markdown(governance.report(a.date)))
+    elif a.cmd == "publication-status":
+        from publication import safety
+        out(safety.status())
+    elif a.cmd == "emergency-stop":
+        from publication import safety
+        out(safety.set_emergency_stop(a.state == "on", "cli", a.reason))
+    elif a.cmd == "telegram-verify":
+        from publication import safety
+        out({k: v for k, v in safety.verify_telegram(a.send_test, "cli").items() if k != "fingerprint"})
     elif a.cmd == "paper-report":
         from publication import paper
         out(paper.report(a.period, strategy=a.strategy))

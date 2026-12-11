@@ -99,7 +99,7 @@ def strategies() -> dict[str, Any]:
         out.append({"strategy": name, "stage": rec["to"], "since": rec["at"], "reason": rec["reason"], "by": rec["by"],
                     "tier": p.tier(name), "forward": fwd, "flags": monitor.evaluate(name, sigs, decisions),
                     "next_stage": nxt, "independent": ind.get(name),
-                    "next_check": stages.check(name, nxt, p.hist.get(name), fwd, independent=ind.get(name)) if nxt else None})
+                    "next_check": stages.check(name, nxt, p.hist.get(name), fwd, independent=ind.get(name), governance=True) if nxt else None})
     return {"strategies": out}
 
 
@@ -187,6 +187,53 @@ def set_stage(name: str, body: StageBody, x_tradeden_admin: str | None = Header(
     if not res["changed"]:
         raise HTTPException(409, {"message": "evidence requirements not met", **res})
     return res
+
+
+@router.get("/governance")
+def governance_view(date: str | None = None) -> dict[str, Any]:
+    """Autonomous governance: publication safety status and the daily report (approved, rejected,
+    demoted, suspended strategies with their evidence)."""
+    from publication import governance, safety
+    return {"status": safety.status(), "report": governance.report(date, write=False)}
+
+
+class GovernanceRunBody(BaseModel):
+    dry_run: bool = True
+
+
+@router.post("/governance/run")
+def governance_run(body: GovernanceRunBody, x_tradeden_admin: str | None = Header(None)) -> dict[str, Any]:
+    admin(x_tradeden_admin)
+    from publication import governance
+    r = governance.run(dry_run=body.dry_run)
+    if not body.dry_run:
+        governance.report()
+    return r
+
+
+class EmergencyBody(BaseModel):
+    active: bool
+    reason: str = ""
+
+
+@router.post("/emergency-stop")
+def emergency(body: EmergencyBody, x_tradeden_admin: str | None = Header(None)) -> dict[str, Any]:
+    """Stopping is allowed without the admin token (fail-safe direction); lifting the stop needs it."""
+    from publication import safety
+    who = admin(x_tradeden_admin) if not body.active else ("admin" if x_tradeden_admin else "dashboard")
+    return safety.set_emergency_stop(body.active, who, body.reason)
+
+
+class VerifyBody(BaseModel):
+    send_test: bool = False
+
+
+@router.post("/telegram/verify")
+def telegram_verify(body: VerifyBody, x_tradeden_admin: str | None = Header(None)) -> dict[str, Any]:
+    who = admin(x_tradeden_admin)
+    from publication import safety
+    rec = safety.verify_telegram(body.send_test, who)
+    return {k: v for k, v in rec.items() if k != "fingerprint"}
 
 
 @router.post("/telegram/test")

@@ -157,13 +157,30 @@ def deliver(client_factory: Callable[[], ChannelClient] | None = None, mode: str
             path: Path | None = None, log_path: Path | None = None, now: float | None = None,
             sleep: Callable[[float], None] = time.sleep, limit: int = 20) -> dict[str, int]:
     """One delivery pass over queued messages. Returns counts by result."""
+    from publication import safety
     mode = mode or telegram_mode()
-    counts = {"sent": 0, "dry_run": 0, "retry": 0, "failed": 0}
+    counts = {"sent": 0, "dry_run": 0, "retry": 0, "failed": 0, "blocked": 0, "halted": 0}
     due = [r for r in outbox(path).values() if r.get("status") == "queued"
            and datetime.fromisoformat(r["next_attempt_at"]).timestamp() <= (now or time.time())]
     due.sort(key=lambda r: r["created_at"])
     if not due:
         return counts
+    if safety.emergency_stop()["active"]:          # nothing leaves; messages stay queued for review
+        counts["halted"] = len(due)
+        return counts
+    if mode == "production":                         # only PRODUCTION-approved content reaches the community
+        from publication import signals as sig_mod, stages
+        sigs, now_stages = sig_mod.load(), stages.current()
+        keep = []
+        for r in due:
+            ok, why = safety.may_send(r, sigs, now_stages)
+            if ok:
+                keep.append(r)
+            else:
+                _update(r["key"], path, status="blocked", error=why)
+                store.append(log_path or log_file(), {"key": r["key"], "mode": mode, "result": "blocked", "error": why, "at": store.now_iso()})
+                counts["blocked"] += 1
+        due = keep
     if mode == "dry_run":
         for r in due[:limit]:
             _update(r["key"], path, status="dry_run", mode=mode)
@@ -182,6 +199,9 @@ def deliver(client_factory: Callable[[], ChannelClient] | None = None, mode: str
         for i, r in enumerate(due[:limit]):
             if i:
                 sleep(MIN_INTERVAL_S)
+            if safety.emergency_stop()["active"]:
+                counts["halted"] += 1
+                break
             attempts = int(r.get("attempts") or 0) + 1
             _update(r["key"], path, status="sending", attempts=attempts)
             try:

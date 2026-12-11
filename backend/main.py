@@ -198,6 +198,10 @@ async def lifespan(_app: FastAPI):
     # TRADEDEN_PAPER_RECORDER_ENABLED=1; independent of the publication worker above.
     from publication import paper as publication_paper
     paper_recorder = publication_paper.start(stop)
+    # Autonomous strategy governance (daily evidence-based promotion/demotion; starts the publication
+    # worker only once publication is armed: PRODUCTION strategy + verified destination + no emergency stop).
+    from publication import governance as publication_governance
+    governance_worker = publication_governance.start(stop, publication_bars)
     # Gold/Bitcoin intelligence briefings: preview generation only unless separately approved and flagged.
     from market_intel import briefings as intel_briefings
     intel_briefings.start(stop)
@@ -210,7 +214,7 @@ async def lifespan(_app: FastAPI):
     finally:
         stop.set()
         worker.join(timeout=5)
-        for thread in [notifier, quant_worker, publication_worker, paper_recorder, ctrader_account, *background]:
+        for thread in [notifier, quant_worker, publication_worker, paper_recorder, governance_worker, ctrader_account, *background]:
             if thread is not None:
                 thread.join(timeout=5)
         # Serialize shutdown with scans and browser requests.

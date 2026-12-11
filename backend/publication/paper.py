@@ -287,7 +287,37 @@ def forward_record(strategy: str, path: Path | None = None, policy_pass_only: bo
     m = performance.metrics(rs) if rs else {"signals": 0}
     return {"resolved": m.get("signals", 0), "expectancy_r": m.get("expectancy_r"), "profit_factor": m.get("profit_factor"),
             "max_drawdown_r": m.get("max_drawdown_r"), "monte_carlo": performance.monte_carlo(rs), "ci95": m.get("ci95"),
+            **robustness(rs), "symbols": sorted({r["symbol"] for r in rows}),
+            "first_outcome": rows[0]["outcome"]["outcome_at"] if rows else None,
+            "last_outcome": rows[-1]["outcome"]["outcome_at"] if rows else None,
             "source": "paper record" + (" (gate-passing signals)" if policy_pass_only else "")}
+
+
+RECENT_N = 20
+
+
+def robustness(rs: list[float]) -> dict[str, Any]:
+    """Statistical confidence and stability of a chronological R series:
+    p_one_sided  P(mean <= 0), normal approximation of the t statistic (n >= 2)
+    recent_expectancy_r  mean of the last RECENT_N results (deterioration check)
+    thirds_positive      chronological thirds with a positive mean (stability across conditions)"""
+    import math
+    n = len(rs)
+    out: dict[str, Any] = {"p_one_sided": None, "t_stat": None, "recent_expectancy_r": None, "thirds_positive": None}
+    if n >= 2:
+        mean = sum(rs) / n
+        sd = math.sqrt(sum((x - mean) ** 2 for x in rs) / (n - 1))
+        if sd > 0:
+            t = mean / (sd / math.sqrt(n))
+            out["t_stat"] = round(t, 3)
+            out["p_one_sided"] = round(0.5 * math.erfc(t / math.sqrt(2)), 5)
+    if n >= RECENT_N:
+        out["recent_expectancy_r"] = round(sum(rs[-RECENT_N:]) / RECENT_N, 3)
+    if n >= 9:
+        k = n // 3
+        parts = (rs[:k], rs[k:2 * k], rs[2 * k:])
+        out["thirds_positive"] = sum(1 for p in parts if sum(p) / len(p) > 0)
+    return out
 
 
 def run_recorder(stop: threading.Event, interval: float = 60.0) -> None:

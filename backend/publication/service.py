@@ -5,7 +5,9 @@ them, applies the gate, records approved signals, tracks their outcomes from com
 queues Telegram messages. Every candidate's decision is logged with its score and reasons in
 decisions.jsonl, so the dashboard can show why a setup qualified or was rejected.
 
-Off unless TRADEDEN_PUBLICATION_ENABLED=1. Telegram stays in dry_run unless configured otherwise.
+Started at engine start when TRADEDEN_PUBLICATION_ENABLED=1, or by publication.governance once publication
+is armed (a PRODUCTION strategy and a verified Telegram destination). Community candidates are refused while
+the emergency stop is on or data quality is unreliable; publication.telegram_channel re-checks before sending.
 """
 from __future__ import annotations
 
@@ -94,6 +96,11 @@ class Pipeline:
                 a = scoring.score(c, self.tier(str(c.get("strategy"))), self.policy, at=now)
                 assessed.append((c, a, stage))
             results = []
+            from publication import safety
+            stop = safety.emergency_stop()
+            dq = safety.data_quality(store.read(self._p("decisions.jsonl", decisions_file)), now)
+            halt = (["publication halted: emergency stop active"] if stop["active"] else []) + \
+                   ([f"publication halted: data quality unreliable ({dq['detail']})"] if not dq["ok"] else [])
             eligible = [(c, a) for c, a, st in assessed if gate.scope_for(st) and a["publishable_quality"]]
             keep, merged = gate.pick_best(eligible)
             merged_ids = {id(c): into for c, _, into in merged}
@@ -104,6 +111,8 @@ class Pipeline:
                          "reasons": [f"correlated duplicate: merged into higher-scored candidate {merged_ids[id(c)]}"]}
                 else:
                     d = gate.decide(c, a, stage, existing, now, self.policy)
+                if d["approved"] and d["scope"] == "community" and halt:
+                    d = {**d, "approved": False, "reasons": halt}
                 outcome = "rejected"
                 sig = None
                 if d["approved"]:
@@ -242,7 +251,10 @@ class Pipeline:
         key = f"summary:{period}:{start.isoformat()}"
         return key, "\n".join(lines)
 
-    def queue_summary(self, period: str, now: datetime | None = None) -> dict[str, Any]:
+    def queue_summary(self, period: str, now: datetime | None = None) -> dict[str, Any] | None:
+        """No PRODUCTION strategy -> nothing is published, not even a summary."""
+        if not any(r.get("to") == "PRODUCTION" for r in stages.current(self.stage_path).values()):
+            return None
         key, text = self.summary_message(period, now)
         return telegram_channel.enqueue(key, f"summary_{period}", text, None, self.outbox_path)
 
@@ -300,9 +312,15 @@ def run_worker(stop: threading.Event, bars: Bars, bank_signals: Path | None = No
 
 
 def start(stop: threading.Event, bars: Bars) -> threading.Thread | None:
-    from publication.config import enabled
-    if not enabled():
+    """At engine start only when TRADEDEN_PUBLICATION_ENABLED=1. Unset (auto): publication.governance starts
+    the worker once publication is armed. "0": never."""
+    from publication.config import worker_setting
+    if worker_setting() != "on":
         return None
+    return start_worker(stop, bars)
+
+
+def start_worker(stop: threading.Event, bars: Bars) -> threading.Thread:
     t = threading.Thread(target=run_worker, args=(stop, bars), name="tradeden-publication", daemon=True)
     t.start()
     return t
