@@ -18,6 +18,10 @@ const SOURCES = {
   intel:    { path: "/api/intelligence/overview", every: 60000, timeout: 60000 },
   strategies: { path: "/api/intelligence/strategies", every: 300000, timeout: 60000 },
   participation: { path: "/api/intelligence/participation", every: 300000, timeout: 60000 },
+  pubOverview: { path: "/api/publication/overview", every: 30000, timeout: 30000 },
+  pubStrategies: { path: "/api/publication/strategies", every: 120000, timeout: 30000 },
+  pubPerf: { path: "/api/publication/performance?scope=all", every: 120000, timeout: 30000 },
+  pubTelegram: { path: "/api/publication/telegram", every: 60000, timeout: 30000 },
 };
 const ALWAYS = ["health", "radar", "scalper"];
 

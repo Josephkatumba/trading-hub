@@ -10,6 +10,7 @@ const PAGES = [
   { id: "radar", label: "Market Radar", icon: "radar", load: () => import("./pages/radar.mjs") },
   { id: "analyst", label: "AI Analyst", icon: "analyst", load: () => import("./pages/analyst.mjs") },
   { id: "signals", label: "Signal Centre", icon: "signals", load: () => import("./pages/signals.mjs") },
+  { id: "publication", label: "Signal Desk", icon: "shield", load: () => import("./pages/publication.mjs") },
   { id: "lab", label: "Strategy Lab", icon: "lab", load: () => import("./pages/lab.mjs") },
   { id: "participation", label: "Strategy Participation", icon: "grid", load: () => import("./pages/participation.mjs") },
   { id: "portfolio", label: "Portfolio", icon: "portfolio", load: () => import("./pages/portfolio.mjs") },
@@ -34,15 +35,15 @@ function shell() {
       <div class="sb-brand">${logo()}<div class="wordmark">TRADEDEN<small>INTELLIGENCE TERMINAL</small></div></div>
       <nav class="sb-nav">
         <div class="sb-sec">Markets</div>
-        ${PAGES.slice(0, 4).map(navItem).join("")}
+        ${PAGES.slice(0, 5).map(navItem).join("")}
         <div class="sb-sec">Research</div>
-        ${PAGES.slice(4, 6).map(navItem).join("")}
+        ${PAGES.slice(5, 7).map(navItem).join("")}
         <div class="sb-sec">Performance</div>
-        ${PAGES.slice(6, 9).map(navItem).join("")}
+        ${PAGES.slice(7, 10).map(navItem).join("")}
       </nav>
       <div class="sb-foot">
         <div class="sb-safe">${icon("shield")}<div><b>Execution locked</b>Signals only. The engine places no orders.</div></div>
-        ${navItem(PAGES[9])}
+        ${navItem(PAGES[10])}
         <button class="nav collapse-btn" id="collapse" data-tip="Collapse sidebar  [">${icon("collapse")}<span>Collapse</span></button>
       </div>
     </aside>
@@ -64,7 +65,7 @@ function shell() {
   </div>`;
   bindShell();
 }
-const navItem = (p, i) => `<button class="nav" data-nav="${p.id}" data-tip="${esc(p.label)}">${icon(p.icon)}<span>${p.label}</span>${p.id === "signals" ? `<em class="count" id="sigCount" hidden></em>` : ""}<kbd>${(PAGES.indexOf(p) + 1) % 10}</kbd></button>`;
+const navItem = (p, i) => `<button class="nav" data-nav="${p.id}" data-tip="${esc(p.label)}">${icon(p.icon)}<span>${p.label}</span>${p.id === "signals" ? `<em class="count" id="sigCount" hidden></em>` : ""}${PAGES.indexOf(p) < 10 ? `<kbd>${(PAGES.indexOf(p) + 1) % 10}</kbd>` : ""}</button>`;
 
 function bindShell() {
   const td = document.getElementById("td");
