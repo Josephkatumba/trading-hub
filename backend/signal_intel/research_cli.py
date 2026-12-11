@@ -12,6 +12,7 @@ Every write goes to the append-only registry store; `sync` writes summaries into
 from __future__ import annotations
 
 import argparse
+from pathlib import Path
 import json
 import sys
 
@@ -24,9 +25,12 @@ def _report(spec, reg):
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="signal_intel.research_cli")
-    parser.add_argument("command", choices=("status", "dedupe", "queue", "withdraw", "preregister", "sync"))
+    parser.add_argument("command", choices=("status", "dedupe", "queue", "withdraw", "preregister", "sync",
+                                                   "seal", "seal-audit", "sealed"))
     parser.add_argument("id", nargs="?")
     parser.add_argument("--vault")
+    parser.add_argument("--folder", help="seal: the fetched folder to seal (its manifest is fingerprinted)")
+    parser.add_argument("--note", default="")
     args = parser.parse_args(argv)
     reg = registry.Registry()
 
@@ -42,6 +46,23 @@ def main(argv: list[str] | None = None) -> int:
         reports = {sp["id"]: _report(sp, reg) for sp in specs}
         for note, result in obsidian.sync(folder, specs, states, reports).items():
             print(f"{result:9} {note}")
+        return 0
+
+    if args.command in ("seal", "seal-audit", "sealed"):
+        from signal_intel import sealed
+        store = sealed.SealedStore(registry=reg)
+        if args.command == "sealed":
+            print(json.dumps([e for e in store.events() if e["event"] in ("seal", "open")], indent=1))
+            return 0
+        if not args.id:
+            parser.error(f"{args.command} needs a dataset id")
+        if args.command == "seal":
+            if not args.folder:
+                parser.error("seal needs --folder")
+            e = store.seal(args.id, Path(args.folder), args.note)
+            print(f"sealed {args.id}: {len(e['symbols'])} symbols, groups {e['groups']}, fingerprint {e['fingerprint'][:16]}")
+            return 0
+        print(json.dumps(store.structure_audit(args.id), indent=1, default=str))
         return 0
 
     if not args.id:

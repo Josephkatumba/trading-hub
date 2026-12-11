@@ -1,6 +1,6 @@
 # TradeDen data refresh plan (2026-12-03)
 
-Status: **plan for owner approval; preparatory code BUILT and tested (2026-12-03, section 5). Nothing has been downloaded, no MT5 setting changed, the engine was not touched.**
+Status: **window scheduled for Sat 2026-12-12 (fallback Sun 12-13): see [DATA_REFRESH_WINDOW_2026-12-12.md](DATA_REFRESH_WINDOW_2026-12-12.md). Preparatory code built and tested (section 5). Nothing downloaded or changed in MT5 yet.**
 
 > **Safety fix found while building (2026-12-03):** the refresh tool's "is the engine running?" guard probed
 > `/api/quant-labs/live`, which takes longer than its 3-second timeout, so it reported a RUNNING engine as

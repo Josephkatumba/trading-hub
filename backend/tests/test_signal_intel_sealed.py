@@ -107,6 +107,30 @@ class SealedTests(unittest.TestCase):
         self.assertEqual([e["event"] for e in self.store.events()][-1], "structure_audit")
 
 
+class SealCliTests(unittest.TestCase):
+    def test_seal_and_structure_audit_commands(self):
+        import contextlib, io
+        from unittest import mock
+        from signal_intel import research_cli
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            folder = root / "fetched"
+            _cache(folder)
+            reg = registry.Registry(root / "h.jsonl")
+            path = root / "sealed.jsonl"
+            real = sealed.SealedStore
+            with mock.patch.object(research_cli.registry, "Registry", lambda: reg), \
+                 mock.patch.object(sealed, "SealedStore", lambda registry=None: real(path, registry)):
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    self.assertEqual(research_cli.main(["seal", "presample-test", "--folder", str(folder)]), 0)
+                    self.assertEqual(research_cli.main(["seal-audit", "presample-test"]), 0)
+                self.assertIn("sealed presample-test", out.getvalue())
+                with self.assertRaises(sealed.SealError):
+                    research_cli.main(["seal", "presample-test", "--folder", str(folder)])
+            self.assertEqual([e["event"] for e in real(path, reg).events()], ["seal", "structure_audit"])
+
+
 class NoDirectPresampleAccess(unittest.TestCase):
     def test_research_code_never_names_presample_folders(self):
         allowed = {"signal_intel/sealed.py"}
