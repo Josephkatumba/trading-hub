@@ -184,6 +184,16 @@ async def lifespan(_app: FastAPI):
                 return None
             return signal_outcomes.mt5_fetch(mt5, ensure_mt5, os.getenv("TRADING_HUB_MT5_SOURCE_TIMEZONE"))(broker, timeframe, start, end)
     quant_worker = quant_live_service.start(stop, quant_history)
+    # Signal publication (V7): scoring, gate, lifecycle tracking and community Telegram outbox.
+    # Off unless TRADEDEN_PUBLICATION_ENABLED=1; Telegram dry_run unless separately configured.
+    # It reads bars only and has no order capability.
+    def publication_bars(symbol, timeframe, start, end):
+        broker = mt5_symbol(symbol)
+        if broker is None:
+            return None
+        return quant_history(broker, timeframe, start, end)
+    from publication import service as publication_service
+    publication_worker = publication_service.start(stop, publication_bars)
     # Gold/Bitcoin intelligence briefings: preview generation only unless separately approved and flagged.
     from market_intel import briefings as intel_briefings
     intel_briefings.start(stop)
@@ -196,7 +206,7 @@ async def lifespan(_app: FastAPI):
     finally:
         stop.set()
         worker.join(timeout=5)
-        for thread in [notifier, quant_worker, ctrader_account, *background]:
+        for thread in [notifier, quant_worker, publication_worker, ctrader_account, *background]:
             if thread is not None:
                 thread.join(timeout=5)
         # Serialize shutdown with scans and browser requests.
@@ -220,6 +230,8 @@ app.include_router(intelligence_router)
 from ctrader_openapi.api import router as ctrader_openapi_router
 from ctrader_openapi import service as ctrader_openapi_service
 app.include_router(ctrader_openapi_router)
+from publication.api import router as publication_router
+app.include_router(publication_router)
 
 app.add_middleware(
     CORSMiddleware,
