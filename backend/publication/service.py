@@ -131,7 +131,10 @@ class Pipeline:
             return results
 
     def _publish(self, c: dict[str, Any], a: dict[str, Any], scope: str, stage: str, now: datetime) -> dict[str, Any]:
+        from publication.calibration import strategy_evidence
         sig = signals.build(c, a, scope, stage, self.policy, now)
+        sig["evidence_text"] = strategy_evidence(str(c.get("strategy")))["text"]
+        sig["score_calibration"] = a.get("calibration")
         signals.record(sig, self.sig_path)
         if scope == "community":
             telegram_channel.enqueue(f"signal:{sig['signal_id']}", "signal", signals.signal_message(sig),

@@ -176,7 +176,7 @@ class LifecycleTests(Tmp):
         self.assertEqual(s["rr"]["tp2"], 3.0)
         msg = signals.signal_message(s)
         for part in ("Instrument: <b>XAUUSD", "Direction: <b>BUY", "Entry Zone", "Stop Loss", "Take Profit 1", "Take Profit 2",
-                     "Risk-to-Reward", "Timeframe", "Higher Timeframe Bias: Bullish", "Strategy", "Signal Quality",
+                     "Risk-to-Reward", "Timeframe", "Higher Timeframe Bias: Bullish", "Strategy", "Setup checklist", "not a probability", "Strategy evidence",
                      "Reason for Entry", "Invalidation", "Risk warning", "EAT"):
             self.assertIn(part, msg)
         self.assertIn("10 Dec 2026, 12:00 EAT", msg)

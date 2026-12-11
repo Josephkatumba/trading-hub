@@ -60,6 +60,8 @@ def main() -> None:
     p = sub.add_parser("suspend"); p.add_argument("strategy"); p.add_argument("reason")
     p = sub.add_parser("summary"); p.add_argument("period", choices=("daily", "weekly"))
     p = sub.add_parser("paper-sync"); p.add_argument("--since", default=None)
+    p = sub.add_parser("paper-report"); p.add_argument("period", choices=("daily", "weekly", "monthly")); p.add_argument("--strategy")
+    sub.add_parser("paper-verify")
     a = ap.parse_args()
     who = f"cli:{os.getenv('USERNAME') or os.getenv('USER') or 'admin'}"
     out = lambda x: print(json.dumps(x, indent=2, default=str))
@@ -129,6 +131,12 @@ def main() -> None:
     elif a.cmd == "paper-sync":
         from publication import paper
         out(paper.sync(**({"since": a.since} if a.since else {})))
+    elif a.cmd == "paper-report":
+        from publication import paper
+        out(paper.report(a.period, strategy=a.strategy))
+    elif a.cmd == "paper-verify":
+        from publication import paper
+        out(paper.verify())
     elif a.cmd == "paper":
         from publication import paper
         out(paper.summary())

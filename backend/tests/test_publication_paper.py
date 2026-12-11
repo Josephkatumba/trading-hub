@@ -106,6 +106,56 @@ class PaperTests(unittest.TestCase):
         enq.assert_not_called()
 
 
+class PaperIntegrityTests(PaperTests):
+    def test_hash_chain_detects_tampering(self):
+        self.write(bank("a", outcome="STOP_HIT", r=-1.0))
+        self.sync()
+        self.assertTrue(paper.verify(self.out)["ok"])
+        lines = self.out.read_text(encoding="utf-8").splitlines()
+        lines[1] = lines[1].replace('"gross_r": -1.0', '"gross_r": 1.0')
+        self.out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        v = paper.verify(self.out)
+        self.assertFalse(v["ok"])
+        self.assertEqual(v["first_bad_line"], 2)
+
+    def test_chain_anchors_legacy_records(self):
+        store.append(self.out, {"record_type": "paper_signal", "signal_id": "legacy", "strategy": "s_paper", "symbol": "X",
+                                "direction": "LONG", "confirmed_at": "2026-12-10T09:00:00+00:00", "entry": 1})
+        self.write(bank("a"))
+        self.sync()
+        self.assertTrue(paper.verify(self.out)["ok"])
+        raw = self.out.read_text(encoding="utf-8").replace('"symbol": "X"', '"symbol": "Y"')
+        self.out.write_text(raw, encoding="utf-8")
+        self.assertFalse(paper.verify(self.out)["ok"])
+
+    def test_duplicates_expiry_and_unresolvable_are_counted_not_scored(self):
+        self.write(bank("a", outcome="TARGET_HIT", r=3.0), bank("dup", at="2026-12-11T09:10:00+00:00", outcome="TARGET_HIT", r=3.0),
+                   bank("exp", at="2026-12-12T09:00:00+00:00", outcome="NO_HIT", outcome_at="2026-12-13T09:00:00+00:00"),
+                   bank("un", at="2026-12-13T09:00:00+00:00", outcome="UNAVAILABLE", outcome_at="2026-12-13T10:00:00+00:00"))
+        self.sync()
+        recs = paper.load(self.out)
+        self.assertEqual(recs["dup"]["duplicate_of"], "a")
+        self.assertFalse(recs["dup"]["policy_pass"])
+        self.assertEqual(recs["exp"]["outcome"]["outcome_status"], "EXPIRED")
+        self.assertIsNone(recs["un"]["outcome"]["net_r"])
+        b = paper.summary(self.out)["by_strategy"]["s_paper"]
+        self.assertEqual((b["resolved"], b["expired"], b["unresolvable"], b["duplicates"]), (2, 1, 1, 1))
+        self.assertEqual(paper.forward_record("s_paper", self.out, policy_pass_only=False)["resolved"], 1)
+
+    def test_period_reports(self):
+        self.write(bank("a", outcome="STOP_HIT", r=-1.0), bank("b", at="2026-12-20T09:00:00+00:00", outcome="TARGET_HIT", r=3.0,
+                                                               outcome_at="2026-12-20T12:00:00+00:00"))
+        self.sync()
+        d = paper.report("daily", self.out)["rows"]
+        self.assertEqual([r["period"] for r in d], ["2026-12-11", "2026-12-20"])
+        w = paper.report("weekly", self.out)["rows"]
+        self.assertEqual(len(w), 2)
+        m = paper.report("monthly", self.out)["rows"]
+        self.assertEqual(m[0]["resolved"], 2)
+        with self.assertRaises(ValueError):
+            paper.report("hourly", self.out)
+
+
 class StageIndependentTests(unittest.TestCase):
     HIST = {"evidence": {"tier": "RESEARCH"}, "performance": {
         "all_periods": {"trades": 400}, "test": {"trades": 100, "expectancy_r": 0.1}, "development": {"expectancy_r": 0.1},

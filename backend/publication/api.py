@@ -111,6 +111,15 @@ def paper_record(strategy: str | None = None, limit: int = Query(200, le=5000)) 
     return {"summary": paper.summary(), "signals": rows[:limit], "recorder_enabled": paper.enabled()}
 
 
+@router.get("/paper/report")
+def paper_report(period: str = "daily", strategy: str | None = None) -> dict[str, Any]:
+    from publication import paper
+    try:
+        return {**paper.report(period, strategy=strategy), "integrity": paper.verify()}
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+
+
 @router.get("/leaderboard")
 def strategy_leaderboard() -> dict[str, Any]:
     from publication import leaderboard

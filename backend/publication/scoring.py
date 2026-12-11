@@ -189,4 +189,13 @@ def score(c: dict[str, Any], tier: str | None = None, policy: Policy = POLICY,
         "net_rr": round(geo["net_rr"], 3) if geo["ok"] else None,
         "cost_share": round(geo["cost_share"], 4) if geo["ok"] else None,
         "publishable_quality": total >= policy.publish_min_score and not vetoes,
+        "calibration": _calibration(total),
     }
+
+
+def _calibration(total: float) -> dict[str, Any]:
+    try:
+        from publication.calibration import score_band
+        return score_band(total)
+    except Exception:            # noqa: BLE001 - informational only
+        return {"band": None, "validated": False}
