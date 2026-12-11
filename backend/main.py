@@ -194,6 +194,10 @@ async def lifespan(_app: FastAPI):
         return quant_history(broker, timeframe, start, end)
     from publication import service as publication_service
     publication_worker = publication_service.start(stop, publication_bars)
+    # Paper signal record (reads Strategy Bank records only; no Telegram, no orders). Off unless
+    # TRADEDEN_PAPER_RECORDER_ENABLED=1; independent of the publication worker above.
+    from publication import paper as publication_paper
+    paper_recorder = publication_paper.start(stop)
     # Gold/Bitcoin intelligence briefings: preview generation only unless separately approved and flagged.
     from market_intel import briefings as intel_briefings
     intel_briefings.start(stop)
@@ -206,7 +210,7 @@ async def lifespan(_app: FastAPI):
     finally:
         stop.set()
         worker.join(timeout=5)
-        for thread in [notifier, quant_worker, publication_worker, ctrader_account, *background]:
+        for thread in [notifier, quant_worker, publication_worker, paper_recorder, ctrader_account, *background]:
             if thread is not None:
                 thread.join(timeout=5)
         # Serialize shutdown with scans and browser requests.

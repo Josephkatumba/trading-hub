@@ -46,7 +46,7 @@ def main() -> None:
 
     ap = argparse.ArgumentParser(prog="publication.cli")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("status", "discover", "test", "invites", "join-requests", "approvals", "stages", "deliver"):
+    for name in ("status", "discover", "test", "invites", "join-requests", "approvals", "stages", "deliver", "paper", "leaderboard"):
         sub.add_parser(name)
     p = sub.add_parser("invite"); p.add_argument("name"); p.add_argument("--hours", type=float, default=72)
     p.add_argument("--limit", type=int, default=1); p.add_argument("--request", action="store_true")
@@ -59,6 +59,7 @@ def main() -> None:
     p.add_argument("--owner-approved", action="store_true")
     p = sub.add_parser("suspend"); p.add_argument("strategy"); p.add_argument("reason")
     p = sub.add_parser("summary"); p.add_argument("period", choices=("daily", "weekly"))
+    p = sub.add_parser("paper-sync"); p.add_argument("--since", default=None)
     a = ap.parse_args()
     who = f"cli:{os.getenv('USERNAME') or os.getenv('USER') or 'admin'}"
     out = lambda x: print(json.dumps(x, indent=2, default=str))
@@ -103,18 +104,21 @@ def main() -> None:
     elif a.cmd == "cancel":
         out(Pipeline().cancel(a.signal_id, a.reason, who, a.price))
     elif a.cmd == "stages":
+        from publication import paper
+        from publication.leaderboard import independent_results
         pipe = Pipeline()
-        sigs = list(pipe.signals().values())
+        ind = independent_results()
         rows = []
         for name, rec in sorted(stages.current().items()):
             nxt = stages.NEXT.get(rec["to"])
-            fwd = performance.forward_record(sigs, name)
-            rows.append({"strategy": name, "stage": rec["to"], "reason": rec["reason"],
-                         "next": nxt, "missing": stages.check(name, nxt, pipe.hist.get(name), fwd)["failed"] if nxt else None})
+            fwd = paper.forward_record(name)
+            rows.append({"strategy": name, "stage": rec["to"], "reason": rec["reason"], "next": nxt,
+                         "missing": stages.check(name, nxt, pipe.hist.get(name), fwd, independent=ind.get(name))["failed"] if nxt else None})
         out(rows)
     elif a.cmd == "promote":
+        from publication import paper
         pipe = Pipeline()
-        fwd = performance.forward_record(list(pipe.signals().values()), a.strategy)
+        fwd = paper.forward_record(a.strategy)
         out(stages.transition(a.strategy, a.stage.upper(), who, a.reason, pipe.hist.get(a.strategy), fwd, a.owner_approved))
     elif a.cmd == "suspend":
         out(stages.suspend(a.strategy, a.reason, by=who) or "already suspended")
@@ -122,6 +126,19 @@ def main() -> None:
         out(Pipeline().queue_summary(a.period))
     elif a.cmd == "deliver":
         out(tc.deliver())
+    elif a.cmd == "paper-sync":
+        from publication import paper
+        out(paper.sync(**({"since": a.since} if a.since else {})))
+    elif a.cmd == "paper":
+        from publication import paper
+        out(paper.summary())
+    elif a.cmd == "leaderboard":
+        from publication import leaderboard
+        board = leaderboard.build()
+        out([{"strategy": r["strategy"], "verdict": r["verdict"], "stage": r["stage"], "floor_r": r["evidence_floor_r"],
+              "dev": r["historical"]["development_r"], "test": r["historical"]["test_r"],
+              "independent": (r["independent"] or {}).get("expectancy_r"), "forward": r["forward"].get("expectancy_r"),
+              "forward_n": r["forward"].get("signals")} for r in board["strategies"]])
 
 
 if __name__ == "__main__":

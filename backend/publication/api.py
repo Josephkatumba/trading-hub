@@ -89,14 +89,32 @@ def strategies() -> dict[str, Any]:
     p = pipe()
     sigs = list(p.signals().values())
     decisions = store.read(decisions_file())
+    from publication import paper
+    from publication.leaderboard import independent_results
+    ind = independent_results()
     out = []
     for name, rec in sorted(stages.current().items()):
-        fwd = performance.forward_record(sigs, name)
+        fwd = paper.forward_record(name)
         nxt = stages.NEXT.get(rec["to"])
         out.append({"strategy": name, "stage": rec["to"], "since": rec["at"], "reason": rec["reason"], "by": rec["by"],
                     "tier": p.tier(name), "forward": fwd, "flags": monitor.evaluate(name, sigs, decisions),
-                    "next_stage": nxt, "next_check": stages.check(name, nxt, p.hist.get(name), fwd) if nxt else None})
+                    "next_stage": nxt, "independent": ind.get(name),
+                    "next_check": stages.check(name, nxt, p.hist.get(name), fwd, independent=ind.get(name)) if nxt else None})
     return {"strategies": out}
+
+
+@router.get("/paper")
+def paper_record(strategy: str | None = None, limit: int = Query(200, le=5000)) -> dict[str, Any]:
+    from publication import paper
+    rows = [r for r in paper.load().values() if strategy is None or r["strategy"] == strategy]
+    rows.sort(key=lambda r: r["confirmed_at"], reverse=True)
+    return {"summary": paper.summary(), "signals": rows[:limit], "recorder_enabled": paper.enabled()}
+
+
+@router.get("/leaderboard")
+def strategy_leaderboard() -> dict[str, Any]:
+    from publication import leaderboard
+    return leaderboard.build()
 
 
 @router.get("/telegram")
@@ -150,8 +168,9 @@ class StageBody(BaseModel):
 @router.post("/strategies/{name}/stage")
 def set_stage(name: str, body: StageBody, x_tradeden_admin: str | None = Header(None)) -> dict[str, Any]:
     who = admin(x_tradeden_admin)
+    from publication import paper
     p = pipe()
-    fwd = performance.forward_record(list(p.signals().values()), name)
+    fwd = paper.forward_record(name)
     try:
         res = stages.transition(name, body.target, who, body.reason, p.hist.get(name), fwd, body.owner_approved)
     except ValueError as exc:

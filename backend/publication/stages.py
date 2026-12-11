@@ -69,7 +69,7 @@ def _hist_checks(hist: dict[str, Any] | None) -> dict[str, Any]:
 
 
 def check(strategy: str, target: str, hist: dict[str, Any] | None, forward: dict[str, Any] | None,
-          owner_approved: bool = False, path: Path | None = None) -> dict[str, Any]:
+          owner_approved: bool = False, path: Path | None = None, independent: dict[str, Any] | None = None) -> dict[str, Any]:
     """Whether `strategy` may move to `target` now. Returns {allowed, passed, failed}."""
     cur = stage_of(strategy, path)
     passed, failed = [], []
@@ -97,6 +97,10 @@ def check(strategy: str, target: str, hist: dict[str, Any] | None, forward: dict
         req((f.get("expectancy_r") if f.get("expectancy_r") is not None else -1) > 0, f"paper expectancy {f.get('expectancy_r')} > 0")
         req((f.get("max_drawdown_r") or 0) <= POLICY.max_drawdown_r, f"paper drawdown {f.get('max_drawdown_r')}R within {POLICY.max_drawdown_r}R")
         req(bool(h["walk_forward"]), "historical walk-forward >= 2/3 folds positive")
+        verdict = (independent or {}).get("verdict")
+        req(verdict not in ("REJECTED", "INCONCLUSIVE") or (independent or {}).get("expectancy_r", -1) > 0,
+            f"independent out-of-sample test {verdict or 'not run'}"
+            + (f" ({independent.get('source')}: {independent.get('expectancy_r')}R, n {independent.get('trades')})" if independent else ""))
     if target == "PRODUCTION":
         req(h["tier"] in ("VALIDATED", "PRODUCTION"), f"evidence tier {h['tier']} is VALIDATED (incl. Holm-adjusted significance and 2x costs)")
         req((f.get("resolved") or 0) >= FORWARD_PRODUCTION["resolved"], f"paper record {f.get('resolved') or 0} resolved (>= 60)")
@@ -109,10 +113,14 @@ def check(strategy: str, target: str, hist: dict[str, Any] | None, forward: dict
 
 
 def transition(strategy: str, target: str, by: str, reason: str, hist: dict[str, Any] | None = None,
-               forward: dict[str, Any] | None = None, owner_approved: bool = False, path: Path | None = None) -> dict[str, Any]:
+               forward: dict[str, Any] | None = None, owner_approved: bool = False, path: Path | None = None,
+               independent: dict[str, Any] | None = None) -> dict[str, Any]:
     if target not in STAGES:
         raise ValueError(f"unknown stage {target}")
-    result = check(strategy, target, hist, forward, owner_approved, path)
+    if independent is None:
+        from publication.leaderboard import independent_results
+        independent = independent_results().get(strategy)
+    result = check(strategy, target, hist, forward, owner_approved, path, independent)
     if not result["allowed"]:
         return {**result, "changed": False}
     rec = _record(strategy, target, by, reason, {"check": result, "forward": forward}, path)
