@@ -1,0 +1,34 @@
+{
+ "author": "Claude (session for J. Katumba)",
+ "created": "2026-12-03",
+ "max_configs": 1,
+ "comparator": "to be defined at pre-registration",
+ "pass_criteria": [
+  "as Statistical Validation Standards"
+ ],
+ "id": "H-S1",
+ "title": "Gold previous-session sweeps reverse in New York",
+ "family": "E session x B sweep",
+ "concepts": [
+  "sweep",
+  "session",
+  "failed_breakout"
+ ],
+ "instruments": [
+  "XAUUSD"
+ ],
+ "mechanism": "Stops above or below the previous session's extreme are run when US liquidity arrives, and price then returns into the range.",
+ "rules": {
+  "idea": "sweep of the Asian/London high or low during New York hours, close back inside, reversal entry"
+ },
+ "data": {
+  "development": "XAUUSD M15"
+ },
+ "status_reason": "WITHDRAWN at dedupe: EDv2 H2_sweep_reversal (previous-day/Asian high-low sweep on gold, exchange clocks, 8 configs) and H8_failed_breakout failed development; EDv1 stop_hunt_pdhl and failed_asian_breakout failed on six markets.",
+ "duplicates": [
+  "edv2:H2_sweep_reversal",
+  "edv2:H8_failed_breakout",
+  "edv1:stop_hunt_pdhl",
+  "edv1:failed_asian_breakout"
+ ]
+}

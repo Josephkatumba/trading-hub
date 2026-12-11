@@ -1,0 +1,27 @@
+{
+ "author": "Claude (session for J. Katumba)",
+ "created": "2026-12-03",
+ "max_configs": 1,
+ "comparator": "to be defined at pre-registration",
+ "pass_criteria": [
+  "as Statistical Validation Standards"
+ ],
+ "id": "H-X2",
+ "title": "Nasdaq risk-off moves lead BTC intraday",
+ "family": "F cross-market",
+ "concepts": [
+  "cross_market"
+ ],
+ "instruments": [
+  "NAS100",
+  "BTCUSD"
+ ],
+ "mechanism": "During US cash hours, risk-off repricing appears first in index futures and is transmitted to BTC through leveraged cross-asset holders.",
+ "rules": {
+  "idea": "to be specified once both series are refreshed and aligned"
+ },
+ "data": {
+  "forward": "requires the bar-cache refresh"
+ },
+ "status_reason": "QUEUED: never tested; waits for the data refresh."
+}

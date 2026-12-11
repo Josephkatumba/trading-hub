@@ -1,0 +1,52 @@
+{
+ "id": "H-M4",
+ "title": "Strategy Bank H1 rules hold on unused history (12 rules)",
+ "family": "G out-of-sample validation",
+ "concepts": [
+  "validation",
+  "trend",
+  "momentum",
+  "smc",
+  "reversal"
+ ],
+ "keywords": "strategy bank h1 rules out of sample ema ichimoku fvg order block structure divergence pullback",
+ "instruments": [
+  "EURUSD",
+  "GBPUSD",
+  "USDJPY",
+  "USDCHF",
+  "XAUUSD"
+ ],
+ "mechanism": "Each rule's own stated mechanism (strategy_bank.rules / upgrades). A rule with a real edge should keep a positive net expectancy on years it was never designed or evaluated on.",
+ "rules": {
+  "signal": "unchanged production rules: ema_crossover, ema_pullback, rsi_divergence, liquidity_sweep, fair_value_gap, order_block_retest, market_structure_break, ichimoku, breakout_v2, trend_pullback_v2, momentum_v2, divergence_v2 (strategy_bank.rules / strategy_bank.upgrades), CLOSED H1 bars",
+  "entry": "open of the next H1 bar; LONG pays the effective spread",
+  "stop": "each rule's own stop",
+  "target": "each rule's own target",
+  "exit": "signal_intel.h1sim conventions (barrier on H1 high/low, both touched = STOP, time exit 120 bars)",
+  "position": "one open position per rule and symbol",
+  "invalidation": "Strategy Bank gates (gates='bank') with each rule's min_rr",
+  "costs": "effective spread = max(recorded spread, live floor per symbol; gold 2.5 bp); stop slippage 0.5 x spread; commission per research/simulate.COMMISSION_PRICE; financing per night; stress at 2x all costs",
+  "instruments_per_rule": "the rule's own instrument list intersected with the five symbols"
+ },
+ "data": {
+  "independent": "EURUSD, GBPUSD, USDJPY, USDCHF H1 2011-01-01 -> 2024-08-31 and XAUUSD H1 2021-01-01 -> 2024-08-31 (backend/data/research/v3/bars; H4 and D1 resampled from H1 at UTC boundaries). Disclosure: FX spans were used by H-R1 (4 breakout rules) and H-M1 (bollinger reversion), the gold span by H-G1 (macd momentum) and H-M1; all REJECTED. None of the H-M4 rules has been traded on these spans, and the quality score has never been evaluated on them.",
+  "subperiods": "FX 2011-2015, 2016-2020, 2021-2024-08",
+  "excluded": "2024-09 onwards"
+ },
+ "comparator": "zero after costs (no random comparator; reported per rule with 2x costs)",
+ "pass_criteria": [
+  "per rule: net expectancy > 0 with a one-sided weekly-block-bootstrap p, Holm-adjusted across family phase5-2026-12 (14 tests), < 0.05",
+  "per rule: net expectancy > 0 at 2x costs",
+  "per rule: FX expectancy > 0 in >= 2 of 3 subperiods",
+  "per rule: >= 100 trades (otherwise INCONCLUSIVE)",
+  "a rule passing all is PROMISING (eligible for PAPER_TESTING review); a rule significantly negative (block CI upper bound < 0) is flagged for abandonment"
+ ],
+ "max_configs": 12,
+ "holm_family": "phase5-2026-12",
+ "family_size": 14,
+ "novelty": "First test of these 12 bank rules outside the 2024-10..2026-10 baseline in which they were evaluated (intel.json 2026-11-26). No parameter is chosen.",
+ "next_if_rejected": "Rules failing here stay EXPERIMENTAL or SUSPENDED; do not test variants on these spans.",
+ "author": "Claude (session for J. Katumba)",
+ "created": "2026-12-11"
+}

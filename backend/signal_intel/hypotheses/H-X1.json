@@ -1,0 +1,27 @@
+{
+ "author": "Claude (session for J. Katumba)",
+ "created": "2026-12-03",
+ "max_configs": 1,
+ "comparator": "to be defined at pre-registration",
+ "pass_criteria": [
+  "as Statistical Validation Standards"
+ ],
+ "id": "H-X1",
+ "title": "BTC leads ETH and crypto divergences fade",
+ "family": "F cross-market",
+ "concepts": [
+  "cross_market"
+ ],
+ "instruments": [
+  "BTCUSD",
+  "ETHUSD"
+ ],
+ "mechanism": "BTC is the most liquid crypto venue for price discovery; ETH should follow BTC moves with a lag, and short-lived ETH/BTC divergences should close.",
+ "rules": {
+  "idea": "to be specified once both series are refreshed and aligned"
+ },
+ "data": {
+  "forward": "requires the bar-cache refresh after 2026-10-19 and deeper M1"
+ },
+ "status_reason": "QUEUED: never tested; waits for the data refresh and the spread floor (BTC zero-spread bars)."
+}

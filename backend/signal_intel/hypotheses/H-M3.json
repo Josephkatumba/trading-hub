@@ -1,0 +1,48 @@
+{
+ "id": "H-M3",
+ "title": "The publication quality score separates outcomes on unused history",
+ "family": "Q signal quality",
+ "concepts": [
+  "signal quality",
+  "scoring",
+  "threshold"
+ ],
+ "keywords": "quality score threshold confluence filter publication tdq-score-v1",
+ "instruments": [
+  "EURUSD",
+  "GBPUSD",
+  "USDJPY",
+  "USDCHF",
+  "XAUUSD"
+ ],
+ "mechanism": "If the score's components (higher-timeframe alignment, structure, entry location, room, momentum, volatility, costs, reward/risk, regime, session) capture setup quality, higher-scored trades should earn more than lower-scored trades of the same rules.",
+ "rules": {
+  "signal": "every trade of the 12 H-M4 rules, bollinger_reversion, breakout, donchian, atr_breakout, inside_bar_breakout (FX) and macd_momentum (XAUUSD) on the independent spans, simulated exactly as in H-M4",
+  "entry": "as H-M4",
+  "stop": "as H-M4",
+  "target": "as H-M4",
+  "exit": "as H-M4",
+  "position": "as H-M4",
+  "costs": "effective spread = max(recorded spread, live floor per symbol; gold 2.5 bp); stop slippage 0.5 x spread; commission per research/simulate.COMMISSION_PRICE; financing per night; stress at 2x all costs",
+  "score": "publication.scoring tdq-score-v1 (frozen at commit fc44542) on causal signal_quality.features at the signal bar close, with the 5-point evidence component removed and the remaining 95 points rescaled to 100; regime design from market_regime family suitability; quote age not applicable; news not measured",
+  "groups": "score < 60, 60-79, >= 80"
+ },
+ "data": {
+  "independent": "EURUSD, GBPUSD, USDJPY, USDCHF H1 2011-01-01 -> 2024-08-31 and XAUUSD H1 2021-01-01 -> 2024-08-31 (backend/data/research/v3/bars; H4 and D1 resampled from H1 at UTC boundaries). Disclosure: FX spans were used by H-R1 (4 breakout rules) and H-M1 (bollinger reversion), the gold span by H-G1 (macd momentum) and H-M1; all REJECTED. None of the H-M4 rules has been traded on these spans, and the quality score has never been evaluated on them.",
+  "subperiods": "FX 2011-2015, 2016-2020, 2021-2024-08",
+  "excluded": "2024-09 onwards"
+ },
+ "comparator": "lower-score trades of the same rules over the same calendar weeks",
+ "pass_criteria": [
+  "test A (reject floor 60): mean R(score >= 60) - mean R(score < 60) > 0, one-sided weekly-block-bootstrap p (h1sim.block_diff), Holm-adjusted across family phase5-2026-12, < 0.05, and the difference is positive for at least half of the rules with >= 30 trades on each side",
+  "test B (publish threshold 80): mean R(score >= 80) - mean R(score < 80) > 0, same test and consistency rule (rules with >= 30 trades scoring >= 80)",
+  "a threshold that fails is reported as NOT supported by evidence; publication must not rely on it"
+ ],
+ "max_configs": 2,
+ "holm_family": "phase5-2026-12",
+ "family_size": 14,
+ "novelty": "The score was introduced on 2026-12-11; the only check so far was descriptive on 675 live bank signals (score < 60 negative, 80+ band small and clustered). This is its first test on independent data; weights are frozen.",
+ "next_if_rejected": "Treat the failed threshold as unsupported: the publication gate keeps relying on strategy validation, not on the score.",
+ "author": "Claude (session for J. Katumba)",
+ "created": "2026-12-11"
+}

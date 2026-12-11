@@ -1,0 +1,41 @@
+{
+ "id": "H-G1",
+ "title": "Gold H1 momentum persists on unused data",
+ "family": "C momentum",
+ "concepts": ["momentum", "trend"],
+ "keywords": "gold momentum persistence macd trend continuation",
+ "instruments": ["XAUUSD"],
+ "mechanism": "Large gold flows (central-bank buying, ETF creations, macro funds re-pricing real rates) are executed over hours to days rather than at once, so a confirmed hourly momentum turn in the direction of the medium trend should continue more often than random entries with the same stop and target geometry.",
+ "rules": {
+  "signal": "strategy_bank.rules.macd_momentum, unchanged (MACD(12,26,9) crosses its signal on the same side of zero as the cross, H1 close beyond the previous close and beyond EMA50; mirror for shorts). Evaluated on CLOSED H1 bars only.",
+  "entry": "open of the next H1 bar after the signal bar closes; a LONG pays the effective spread at entry",
+  "stop": "1.5 x ATR(14, H1) from the entry (the rule's own stop)",
+  "target": "2R (the rule's own target)",
+  "exit": "first barrier on H1 high/low; a SHORT exits at the ask (bar price + effective spread); a bar that opens beyond a level fills at its open; a bar touching both levels counts as the STOP (pessimistic, no finer data); time exit at the close of the 120th H1 bar",
+  "position": "one open position at a time; signals while in a position are skipped",
+  "invalidation": "skip when the effective spread exceeds 25% of the risk (the Strategy Bank gate)",
+  "costs": "effective spread = max(recorded spread, 2.5 bp of price) [the live median 0.10 at ~4,100 is 2.4 bp]; stop slippage 0.5 x spread; commission 0.07 price units round trip (research/simulate.COMMISSION_PRICE); financing per night from the broker's current swap specification (an approximation); stress run at 2x all costs"
+ },
+ "data": {
+  "independent": "XAUUSD H1 2021-01-01 -> 2024-08-31 from backend/data/research/v3/bars/XAUUSD_H1.csv.gz (warm-up from 2020-06-01). 2021-01..2022-08 was the V3 sealed holdout, opened once for the FOMC rule A7; 2022-09..2024-08 was the EDv2 early holdout, opened once for H7 news momentum. No plain price-momentum rule has been evaluated on this span.",
+  "excluded": "2016-2020 (V3 C1 used gold H1 momentum as a control) and 2024-09 onwards (EDv1, bank, baseline: where this lead was found)",
+  "forward": "live Strategy Bank macd_momentum signals on XAUUSD after 2026-10-19 07:00 UTC (recorded by the running bank; commission-adjusted)",
+  "peer_check": "the same rule on EURUSD, GBPUSD, USDJPY, USDCHF H1 over the same span (reported, not a pass criterion)"
+ },
+ "comparator": "drift-matched random entries: for each of 1,000 draws, the same number of trades, the same LONG/SHORT mix per calendar month, entries at random H1 bar opens in the same months, the same 1.5 ATR stop, 2R target, exits and costs. Gold rose over the period, so a long-biased rule must beat this, not zero.",
+ "pass_criteria": [
+  "net expectancy > 0 on the independent span, one-sided weekly-block-bootstrap p, Holm-adjusted across the phase-3 family (5 tests), < 0.05",
+  "net expectancy > 0 at 2x all costs",
+  "expectancy above the 95th percentile of the drift-matched random comparator",
+  "positive in at least 3 of the 4 calendar years 2021, 2022, 2023, 2024 (Jan-Aug)",
+  "at least 100 trades",
+  "PROMISING if all of the above hold; VALIDATED only after >= 60 forward trades after 2026-10-19 with a block-bootstrap lower bound > 0 after commission"
+ ],
+ "max_configs": 1,
+ "holm_family": "phase3-2026-12",
+ "family_size": 5,
+ "novelty": "Confirmatory test of a single lead (EDv1 'gold momentum', baseline macd_momentum XAUUSD +0.24R dev / +0.29R viewed holdout) on 44 months of gold H1 that no price-momentum rule has used. V3 C1 tested momentum conditional on regime on 2016-2020 and EDv2 H7 tested news-window momentum on 2022-09..2024-08: different rules; their periods are excluded or disclosed above. EDv2 H4_trend_day (an intraday time-of-day continuation rule on gold M15) failed its development gate on 2024-09..2026-07, outside this span. EDv1 tsmom / intraday_momentum failed pooled on 2024-08..2026-10, also outside this span. No parameter is chosen: the rule is the existing bank rule.",
+ "next_if_rejected": "Close the gold-momentum lead and record it in Failed Experiments; do not test variants of the rule on the same span.",
+ "author": "Claude (session for J. Katumba)",
+ "created": "2026-12-03"
+}

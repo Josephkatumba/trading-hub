@@ -1,0 +1,31 @@
+{
+ "author": "Claude (session for J. Katumba)",
+ "created": "2026-12-03",
+ "max_configs": 1,
+ "comparator": "to be defined at pre-registration",
+ "pass_criteria": [
+  "as Statistical Validation Standards"
+ ],
+ "id": "H-G2",
+ "title": "Gold momentum only in expanding volatility",
+ "family": "A volatility x C momentum",
+ "concepts": [
+  "momentum",
+  "volatility",
+  "regime"
+ ],
+ "instruments": [
+  "XAUUSD"
+ ],
+ "mechanism": "New information raises volatility and is priced gradually, so momentum should pay when volatility is expanding.",
+ "rules": {
+  "idea": "H-G1's rule taken only when H1 ATR(14) >= its 200-bar median"
+ },
+ "data": {
+  "independent": "XAUUSD H1 2021-01 -> 2024-08"
+ },
+ "status_reason": "WITHDRAWN at dedupe: V3 C1_regime_conditional tested 'momentum in high volatility' and 'momentum in trend' on gold D1/H4/H1 (12 configs, -0.09R, failed). A volatility condition on top of H-G1 would also spend H-G1's only clean period on a second test.",
+ "duplicates": [
+  "v3:C1_regime_conditional"
+ ]
+}

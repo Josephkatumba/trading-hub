@@ -1,0 +1,41 @@
+{
+ "id": "H-M2",
+ "title": "Instrument and session choices made on development data improve forward results",
+ "family": "F selection",
+ "concepts": [
+  "instrument selection",
+  "session filter",
+  "walk-forward"
+ ],
+ "keywords": "instrument session filter selection development forward strategy bank",
+ "instruments": [
+  "ALL"
+ ],
+ "mechanism": "If strategies work only on some instruments or in some sessions for structural reasons (liquidity, participants, volatility profile), the instruments and sessions that were profitable in development should still be better than the rest in data the selection never saw.",
+ "rules": {
+  "signal": "every Strategy Bank strategy with development trades in the frozen baseline data/strategy_bank/baselines/2026-11-26/trades.jsonl.gz (production-linked trendline/S&R rows excluded)",
+  "selection": "development period only (2024-10-15 -> 2026-04-01): keep an instrument if it has >= 20 development trades with expectancy > 0; keep a session (Asia 00-07, London 07-12, London/NY 12-16, New York 16-21, Late 21-24 UTC, by entry time) if it has >= 30 development trades with expectancy > 0; the filter is instrument kept AND session kept",
+  "entry": "as recorded by the live Strategy Bank (unchanged)",
+  "exit": "as recorded by the live Strategy Bank: TARGET_HIT, STOP_HIT or TIME_EXIT r_multiple",
+  "costs": "live R minus round-trip commission / risk (research/simulate.COMMISSION_PRICE); the spread is already in the recorded fills",
+  "position": "as recorded"
+ },
+ "data": {
+  "independent": "live Strategy Bank signals confirmed 2026-10-19 07:00 UTC -> run date, resolved; never used for any selection or evaluation before",
+  "selection_data": "frozen baseline development trades only; the viewed test period 2026-04..10 is not used"
+ },
+ "comparator": "all forward signals of the same strategies (unfiltered)",
+ "pass_criteria": [
+  "pooled filtered-minus-unfiltered forward expectancy > 0, one-sided weekly-block-bootstrap p (h1sim.block_diff), Holm-adjusted across family phase4-2026-12 (2 tests), < 0.05",
+  "pooled filtered forward expectancy > 0 after commission",
+  "at least 100 filtered forward signals (otherwise INCONCLUSIVE)",
+  "per-strategy results are reported but are not pass criteria (too small)"
+ ],
+ "max_configs": 1,
+ "holm_family": "phase4-2026-12",
+ "family_size": 2,
+ "novelty": "Earlier programmes selected instruments with trailing windows inside the baseline (V8 family I, rejected) and tested sessions as fixed overlays (ledger). This is the first test of development-selected instrument x session filters against the live forward record after 2026-10-19, which no selection or evaluation has used.",
+ "next_if_rejected": "Do not filter publication by instrument or session on historical evidence; keep per-strategy instrument/session tables as descriptive only.",
+ "author": "Claude (session for J. Katumba)",
+ "created": "2026-12-11"
+}
