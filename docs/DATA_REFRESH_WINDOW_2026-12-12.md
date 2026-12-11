@@ -56,9 +56,7 @@ FX, metals and indices are closed for the whole window. Crypto models miss about
 - The new folders are inert until sealed or adopted.
 - Engine: `python -m ops.control start`.
 
-## Decision needed before step 10: who spends the presample groups
-Each instrument group of the sealed presample can be opened by **one** pre-registered family (`signal_intel/sealed.py`). H-B1/H-B2 (family `v8-confirm-2026-12`) would spend four groups: crypto, indices, fx_crosses and metals (XAGUSD). Two queued hypotheses were earmarked for the same data:
-- **H-X1:** BTC leads ETH (crypto).
-- **H-X2:** Nasdaq leads BTC (indices and crypto).
+## Decision: presample groups go to H-B1/H-B2 (owner, 2026-12-11)
+The owner chose "H-B1/H-B2 first". Family `v8-confirm-2026-12` (H-B1, H-B2; Holm across 2 tests, specs hash-locked unchanged) spends the crypto, indices, fx_crosses and metals groups of the sealed presample. Opening XAGUSD spends the whole metals group, which also closes the XAUUSD presample (2021–24 was already used by H-G1 and H-M4). The guard in `signal_intel/sealed.py` enforces this: once H-B1 opens a group, no other family can open it.
 
-**Recommendation:** let H-B1/H-B2 spend the groups and move H-X1/H-X2 to forward data. breakout_v2 is the only lead the research produced. Lead-lag was already significantly negative on the cache in the V8 screen (ETH ← BTC −0.18 ATR net). The alternative is to add H-X1/H-X2 to one larger Holm family. That needs re-registering H-B1/H-B2 with a family size of 4 before any data exists. It is legitimate, but it costs statistical power.
+H-X1 (BTC leads ETH) and H-X2 (Nasdaq leads BTC) stay queued. Their specs now state they are forward-only: bars after 2026-10-19 and later monthly forward chunks. The fx_majors group of the presample (EURUSD, GBPUSD, USDJPY, USDCHF, AUDUSD, NZDUSD, USDCAD) is not used by H-B1/H-B2 and stays unallocated. Most of its 2022-08 span was already used at H1 by H-M4 and H-R1.

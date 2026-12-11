@@ -21,7 +21,8 @@
   "idea": "to be specified once both series are refreshed and aligned"
  },
  "data": {
-  "forward": "requires the bar-cache refresh"
+  "forward": "requires the bar-cache refresh",
+  "excluded": "sealed presample-2022-01_2024-08: crypto and indices groups allocated to family v8-confirm-2026-12 (H-B1/H-B2) by owner decision 2026-12-11; this hypothesis may use forward data only (bars after 2026-10-19 and later monthly forward chunks)"
  },
  "status_reason": "QUEUED: never tested; waits for the data refresh."
 }
