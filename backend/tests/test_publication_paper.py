@@ -124,6 +124,18 @@ class StageIndependentTests(unittest.TestCase):
             self.assertFalse(any("independent" in f for f in r2["failed"]))
 
 
+class DemotionTests(unittest.TestCase):
+    def test_demotion_always_allowed_promotion_still_checked(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "s.jsonl"
+            store.append(p, {"record_type": "strategy_stage", "strategy": "x", "from": "RESEARCH", "to": "PAPER_TESTING",
+                             "by": "t", "reason": "t", "evidence": {}, "at": "2026-12-11T00:00:00+00:00"})
+            r = stages.transition("x", "EXPERIMENTAL", "t", "rejected out of sample", path=p, independent={})
+            self.assertTrue(r["changed"])
+            self.assertEqual(stages.stage_of("x", p), "EXPERIMENTAL")
+            self.assertFalse(stages.check("x", "VALIDATION", None, None, path=p, independent={})["allowed"])
+
+
 class LeaderboardTests(unittest.TestCase):
     def test_ranking_and_verdicts(self):
         def h(dev, test):

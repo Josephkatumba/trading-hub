@@ -79,6 +79,9 @@ def check(strategy: str, target: str, hist: dict[str, Any] | None, forward: dict
 
     if target == "SUSPENDED":
         return {"allowed": True, "passed": ["suspension is always allowed"], "failed": [], "from": cur}
+    ladder = ("RESEARCH", "EXPERIMENTAL", "PAPER_TESTING", "VALIDATION", "PRODUCTION")
+    if cur in ladder and target in ladder and ladder.index(target) < ladder.index(cur):
+        return {"allowed": True, "passed": [f"demotion {cur} -> {target} (removing a stage needs no evidence)"], "failed": [], "from": cur}
     if cur == "SUSPENDED":
         req(target in ("RESEARCH", "EXPERIMENTAL"), "a suspended strategy restarts at RESEARCH or EXPERIMENTAL")
     elif target == "VALIDATION" and cur == "PRODUCTION":
