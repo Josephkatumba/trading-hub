@@ -6,7 +6,7 @@ import * as store from "../store.mjs";
 import { esc, fmt, tone, badge, guard, empty, panel, stat, openDrawer, hbars, sourceNote } from "../ui.mjs";
 
 export const subtitle = "Publication gate, strategy lifecycle, signal performance and Telegram delivery";
-export const need = ["pubOverview", "pubStrategies", "pubPerf", "pubTelegram", "pubLeaderboard", "pubPaper"];
+export const need = ["pubOverview", "pubStrategies", "pubPerf", "pubTelegram", "pubLeaderboard", "pubPaper", "pubPaperWeekly"];
 
 const STAGE_TONE = { PRODUCTION: "good", VALIDATION: "info", PAPER_TESTING: "info", EXPERIMENTAL: "muted", RESEARCH: "muted", SUSPENDED: "bad" };
 const OUT_TONE = { published: "good", paper: "info", awaiting_approval: "warn", watchlist: "warn", rejected: "muted" };
@@ -82,6 +82,17 @@ export function mount(root) {
       ${sourceNote(`Evidence floor = the lowest expectancy among development, test, independent out-of-sample and forward (≥ ${b.min_forward} signals) samples. Forward = live Strategy Bank signals since ${eat(b.forward_since)}, after commission. Instrument and session columns are descriptive historical figures, not validated filters (pre-registered test H-M2 rejected them). All R figures are hypothetical signal results.`)}`;
   }
 
+  function weekly() {
+    const w = store.data("pubPaperWeekly");
+    if (!w || !(w.rows || []).length) return "";
+    const ok = w.integrity?.ok;
+    return `<h3 class="mt">Forward paper performance by week (outcome week, EAT) ${badge(ok ? "hash chain intact" : "hash chain BROKEN", ok ? "good" : "bad")}</h3>
+      <table class="tbl"><thead><tr><th>Week</th><th class="r">Recorded</th><th class="r">Resolved</th><th class="r">Open</th><th class="r">Expired / unresolvable</th><th class="r">Duplicates</th><th class="r">Net R</th><th class="r">Avg R</th><th class="r">Gate-passing</th></tr></thead><tbody>${w.rows.slice(-12).reverse().map(r => `
+      <tr><td>${esc(r.period)}</td><td class="r">${fmt.int(r.recorded)}</td><td class="r">${fmt.int(r.resolved)}</td><td class="r">${fmt.int(r.open)}</td>
+      <td class="r">${fmt.int(r.expired_or_unresolvable)}</td><td class="r">${fmt.int(r.duplicates)}</td><td class="r ${tone(r.net_r)}">${rr(r.net_r)}</td>
+      <td class="r ${tone(r.expectancy_r)}">${rr(r.expectancy_r)}</td><td class="r">${fmt.int(r.gate_passing_resolved)}</td></tr>`).join("")}</tbody></table>`;
+  }
+
   function drawPaper() {
     const p = store.data("pubPaper");
     if (!p) { $("pdPaper").innerHTML = guard(store.get("pubPaper"), () => "", "Paper record"); return; }
@@ -95,6 +106,7 @@ export function mount(root) {
         <td class="r">${fmt.num(r.entry, 5)}</td><td class="r">${fmt.num(r.stop_loss, 5)}</td><td class="r">${fmt.num(r.take_profit, 5)}</td><td class="r">${fmt.num(r.spread, 5)}</td>
         <td class="r">${fmt.num(r.score, 0)}</td><td title="${esc([...(r.vetoes || []), ...(r.gate_reasons || [])].join("; "))}">${badge(r.policy_pass ? "pass" : "blocked", r.policy_pass ? "good" : "muted")}</td>
         <td>${o ? esc(o.outcome_status.replace("_", " ")) : "open"}</td><td class="r ${tone(o?.net_r)}">${o ? rr(o.net_r) : "—"}</td></tr>`; }).join("")}</tbody></table>` : empty("No paper signal recorded yet."))
+      + weekly()
       + sourceNote("Paper signals are never sent anywhere. Gate = the publication policy (score, vetoes incl. net R:R ≥ 1.5, frequency and exposure limits) applied as it stood at the signal's time. Only gate-passing signals count toward promotion.");
   }
 
