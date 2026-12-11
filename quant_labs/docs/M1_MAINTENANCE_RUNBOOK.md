@@ -48,7 +48,7 @@ About **30–60 minutes** of engine downtime:
 
 ## Backup procedure
 
-1. Already done: the terminal `config` folder was backed up and hash-verified at `%LOCALAPPDATA%\TradeDen\mt5_config_backup\20261019T235925Z\` (`BACKUP_MANIFEST.json`). Take a fresh copy in the window if more than a day has passed.
+1. **Backup (checked 2026-12-03: the earlier backup at `%LOCALAPPDATA%\TradeDen\mt5_config_backup\20261019T235925Z\` no longer exists).** Take a fresh one with `python -m quant_labs.maintenance.m1_history_refresh --backup-config`. It is read-only on MT5, so it may run while the engine runs.
 2. The existing research cache (`backend/data/research/bars`) and the shared dataset `bf130602…` are **never modified**. New data goes to new folders and new content-addressed datasets.
 3. Record `GET /api/quant-labs/live` and `GET /api/health` before stopping.
 
@@ -61,9 +61,10 @@ About **30–60 minutes** of engine downtime:
    * Click OK, close MT5 completely, reopen it, and wait for `ICMarketsSC-Demo` to connect.
 4. **Fetch:**
    ```
-   python -m quant_labs.maintenance.m1_history_refresh --apply --start 2024-10-15 --presample-start 2022-01-01
+   python -m quant_labs.maintenance.m1_history_refresh --apply --start 2024-10-15 --presample-start 2022-01-01 --forward-start 2026-10-01
    ```
-   * The tool refuses to run if the engine answers or if `maxbars` is below 1,000,000.
+   * The tool refuses to run unless the engine is confirmed down, or if `maxbars` is below 1,000,000. "Confirmed down" means port 8000 is closed, `/api/ready` and `/api/health` are silent, and the owner control state is STOPPED, re-checked just before connecting. Before 2026-12-03 the check probed `/api/quant-labs/live`, which times out on a running engine and so reported it as stopped.
+   * `--forward-start` (added 2026-12-03) also writes `bars_forward_<UTC>`: every timeframe from that date to now, with overlap identity checked against the old cache.
    * It writes `backend/data/research/bars_m1_extended_<UTC>` and `bars_presample_<UTC>`, plus two new datasets, and prints `REFRESH_REPORT.json`.
 5. **Restart the engine** with `START TRADING HUB.bat`, or just the engine.
 
