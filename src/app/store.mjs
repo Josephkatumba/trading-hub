@@ -22,6 +22,8 @@ const SOURCES = {
   pubStrategies: { path: "/api/publication/strategies", every: 120000, timeout: 30000 },
   pubPerf: { path: "/api/publication/performance?scope=all", every: 120000, timeout: 30000 },
   pubTelegram: { path: "/api/publication/telegram", every: 60000, timeout: 30000 },
+  pubLeaderboard: { path: "/api/publication/leaderboard", every: 300000, timeout: 60000 },
+  pubPaper: { path: "/api/publication/paper?limit=50", every: 120000, timeout: 30000 },
 };
 const ALWAYS = ["health", "radar", "scalper"];
 

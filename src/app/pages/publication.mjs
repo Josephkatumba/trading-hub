@@ -6,10 +6,11 @@ import * as store from "../store.mjs";
 import { esc, fmt, tone, badge, guard, empty, panel, stat, openDrawer, hbars, sourceNote } from "../ui.mjs";
 
 export const subtitle = "Publication gate, strategy lifecycle, signal performance and Telegram delivery";
-export const need = ["pubOverview", "pubStrategies", "pubPerf", "pubTelegram"];
+export const need = ["pubOverview", "pubStrategies", "pubPerf", "pubTelegram", "pubLeaderboard", "pubPaper"];
 
 const STAGE_TONE = { PRODUCTION: "good", VALIDATION: "info", PAPER_TESTING: "info", EXPERIMENTAL: "muted", RESEARCH: "muted", SUSPENDED: "bad" };
 const OUT_TONE = { published: "good", paper: "info", awaiting_approval: "warn", watchlist: "warn", rejected: "muted" };
+const VERDICT_TONE = { CANDIDATE: "good", RESEARCH: "info", WEAK: "warn", ABANDON: "bad" };
 const STAGES = ["PRODUCTION", "VALIDATION", "PAPER_TESTING", "EXPERIMENTAL", "RESEARCH", "SUSPENDED"];
 const eat = iso => iso ? new Date(iso).toLocaleString("en-GB", { timeZone: "Africa/Nairobi", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) + " EAT" : "—";
 const rr = v => Number.isFinite(v) ? (v >= 0 ? "+" : "") + v.toFixed(2) + "R" : "—";
@@ -21,6 +22,8 @@ export function mount(root) {
     <div class="stats s5" id="pdStats"></div>
     <div class="grid g-12 mt">
       <div class="c-12">${panel({ kicker: "Strategy lifecycle", title: "Research → Experimental → Paper testing → Validation → Production · Suspended", body: `<div id="pdStages"></div>` })}</div>
+      <div class="c-12">${panel({ kicker: "Strategy leaderboard", title: "Every strategy on all the evidence: historical, independent out-of-sample, live forward", body: `<div class="tbl-wrap" id="pdBoard"></div>` })}</div>
+      <div class="c-12">${panel({ kicker: "Paper record", title: "Every signal of a paper-testing strategy: levels, spread, score, gate verdict, outcome", body: `<div class="tbl-wrap" id="pdPaper"></div>` })}</div>
       <div class="c-12">${panel({ kicker: "Why a setup qualified or was rejected", title: "Recent decisions (click a row for the score breakdown)", body: `<div class="tbl-wrap" id="pdDecisions"></div>` })}</div>
       <div class="c-6">${panel({ kicker: "Performance", title: "Signals: community and paper (after costs, partial exits)", body: `<div id="pdPerf"></div>` })}</div>
       <div class="c-6">${panel({ kicker: "Open and pending", title: "Open signals · awaiting admin approval", body: `<div id="pdOpen"></div>` })}</div>
@@ -44,7 +47,7 @@ export function mount(root) {
       stat({ label: "Watchlist (70–79)", value: fmt.int(by.watchlist || 0) }),
       stat({ label: "Rejected today", value: fmt.int(by.rejected || 0) }),
     ].join("");
-    drawStages(); drawDecisions(); drawPerf(); drawOpen(); drawTelegram();
+    drawStages(); drawBoard(); drawPaper(); drawDecisions(); drawPerf(); drawOpen(); drawTelegram();
   }
 
   function drawStages() {
@@ -58,6 +61,41 @@ export function mount(root) {
       <td class="r">${fmt.int(r.forward.resolved || 0)}</td><td class="r ${tone(r.forward.expectancy_r)}">${rr(r.forward.expectancy_r)}</td>
       <td>${(r.flags || []).map(f => badge(f.flag.replace("_", " "), f.severity === "suspend" ? "bad" : "warn")).join(" ") || "—"}</td>
       <td class="dsub">${r.stage === "SUSPENDED" ? esc(r.reason) : r.next_check ? esc((r.next_check.failed || []).slice(0, 2).join("; ") || "ready for review") : "—"}</td></tr>`).join("")}</tbody></table>`;
+  }
+
+  function drawBoard() {
+    const b = store.data("pubLeaderboard");
+    if (!b) { $("pdBoard").innerHTML = guard(store.get("pubLeaderboard"), () => "", "Leaderboard"); return; }
+    const c = b.counts || {};
+    const top = list => (list || []).map(x => `${esc(x.name)} ${rr(x.expectancy_r)}`).join(", ") || "—";
+    $("pdBoard").innerHTML = `<p class="dsub">${["CANDIDATE", "RESEARCH", "WEAK", "ABANDON"].map(k => `${badge(k, VERDICT_TONE[k])} ${c[k] || 0}`).join(" ")}</p>
+      <table class="tbl"><thead><tr><th>Strategy</th><th>Verdict</th><th>Stage</th><th class="r">Evidence floor</th><th class="r">Dev</th><th class="r">Test</th>
+      <th class="r">2× costs</th><th class="r">Hist. n</th><th class="r">PF</th><th class="r">Max DD</th><th class="r">Independent</th><th class="r">Forward</th><th>Best instruments (hist.)</th><th>Best sessions (hist.)</th></tr></thead><tbody>${b.strategies.map(r => {
+        const h = r.historical || {}, i = r.independent, f = r.forward || {};
+        return `<tr><td>${esc(r.strategy)}<div class="dsub">${esc(r.timeframe || "")} ${esc(r.family || "")}</div></td><td>${badge(r.verdict, VERDICT_TONE[r.verdict])}</td>
+        <td>${badge((r.stage || "").replace("_", " "), STAGE_TONE[r.stage])}</td><td class="r ${tone(r.evidence_floor_r)}"><b>${rr(r.evidence_floor_r)}</b></td>
+        <td class="r ${tone(h.development_r)}">${rr(h.development_r)}</td><td class="r ${tone(h.test_r)}">${rr(h.test_r)}</td><td class="r ${tone(h.x2_costs_r)}">${rr(h.x2_costs_r)}</td>
+        <td class="r">${fmt.int(h.trades || 0)}</td><td class="r">${fmt.num(h.profit_factor, 2)}</td><td class="r">${fmt.num(h.max_drawdown_r, 1)}R</td>
+        <td class="r ${tone(i?.expectancy_r)}" title="${esc(i?.source || "not tested on independent data")}">${i ? `${rr(i.expectancy_r)}<div class="dsub">n=${fmt.int(i.trades || 0)} ${esc(i.verdict || "")}</div>` : "—"}</td>
+        <td class="r ${tone(f.expectancy_r)}">${f.signals ? `${rr(f.expectancy_r)}<div class="dsub">n=${fmt.int(f.signals)}</div>` : "—"}</td>
+        <td class="dsub">${top(r.best_instruments)}</td><td class="dsub">${top(r.best_sessions)}</td></tr>`; }).join("")}</tbody></table>
+      ${sourceNote(`Evidence floor = the lowest expectancy among development, test, independent out-of-sample and forward (≥ ${b.min_forward} signals) samples. Forward = live Strategy Bank signals since ${eat(b.forward_since)}, after commission. Instrument and session columns are descriptive historical figures, not validated filters (pre-registered test H-M2 rejected them). All R figures are hypothetical signal results.`)}`;
+  }
+
+  function drawPaper() {
+    const p = store.data("pubPaper");
+    if (!p) { $("pdPaper").innerHTML = guard(store.get("pubPaper"), () => "", "Paper record"); return; }
+    const by = p.summary?.by_strategy || {};
+    const head = Object.entries(by).map(([k, v]) => `<div><span>${esc(k)}</span><b>${fmt.int(v.recorded)} recorded · ${fmt.int(v.resolved)} resolved · ${rr(v.all?.expectancy_r)} · gate-passing ${fmt.int(v.policy_pass)}</b></div>`).join("");
+    const rows = p.signals || [];
+    $("pdPaper").innerHTML = `<div class="kv">${head || "<div><span>Paper record</span><b>empty</b></div>"}<div><span>Recorder</span><b>${p.recorder_enabled ? "on" : "off (engine restart needed)"}</b></div></div>`
+      + (rows.length ? `<table class="tbl mt"><thead><tr><th>Confirmed</th><th>Strategy</th><th>Instrument</th><th>Side</th><th class="r">Entry</th><th class="r">Stop</th><th class="r">Target</th><th class="r">Spread</th><th class="r">Score</th><th>Gate</th><th>Outcome</th><th class="r">Net R</th></tr></thead><tbody>${rows.map(r => {
+        const o = r.outcome;
+        return `<tr><td>${eat(r.confirmed_at)}</td><td>${esc(r.strategy)}</td><td>${esc(r.symbol)}</td><td>${r.direction === "LONG" ? "BUY" : "SELL"}</td>
+        <td class="r">${fmt.num(r.entry, 5)}</td><td class="r">${fmt.num(r.stop_loss, 5)}</td><td class="r">${fmt.num(r.take_profit, 5)}</td><td class="r">${fmt.num(r.spread, 5)}</td>
+        <td class="r">${fmt.num(r.score, 0)}</td><td title="${esc([...(r.vetoes || []), ...(r.gate_reasons || [])].join("; "))}">${badge(r.policy_pass ? "pass" : "blocked", r.policy_pass ? "good" : "muted")}</td>
+        <td>${o ? esc(o.outcome_status.replace("_", " ")) : "open"}</td><td class="r ${tone(o?.net_r)}">${o ? rr(o.net_r) : "—"}</td></tr>`; }).join("")}</tbody></table>` : empty("No paper signal recorded yet."))
+      + sourceNote("Paper signals are never sent anywhere. Gate = the publication policy (score, vetoes incl. net R:R ≥ 1.5, frequency and exposure limits) applied as it stood at the signal's time. Only gate-passing signals count toward promotion.");
   }
 
   function drawDecisions() {
