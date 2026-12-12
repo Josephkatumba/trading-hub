@@ -164,6 +164,61 @@ def build_daily(raw_dir: Path, symbol: str, out_dir: Path | None = None) -> Path
     return path
 
 
+# Conservative all-in spread assumptions for daily data without quotes (price units, or a fraction of
+# price for crypto): roughly 2-3x typical raw-account spreads, before the separate commission.
+YAHOO_SPREAD = {"EURUSD": 0.00010, "GBPUSD": 0.00015, "USDJPY": 0.012, "USDCHF": 0.00015, "USDCAD": 0.00015,
+                "AUDUSD": 0.00012, "NZDUSD": 0.00018, "EURJPY": 0.018, "GBPJPY": 0.025}
+# Metals, indices and crypto scale with price over 25 years (e.g. gold 0.0001 = $0.36 at $3,600).
+YAHOO_SPREAD_FRACTION = {"XAUUSD": 0.0001, "XAGUSD": 0.0007, "US500": 0.0001, "NAS100": 0.0001, "GER40": 0.0001,
+                         "BTCUSD": 0.0006, "ETHUSD": 0.0010}
+YAHOO_SYMBOL = {"EURUSD": "EURUSD=X", "GBPUSD": "GBPUSD=X", "USDJPY": "JPY=X", "USDCHF": "CHF=X", "USDCAD": "CAD=X",
+                "AUDUSD": "AUDUSD=X", "NZDUSD": "NZDUSD=X", "EURJPY": "EURJPY=X", "GBPJPY": "GBPJPY=X",
+                "XAUUSD": "GC=F", "XAGUSD": "SI=F", "US500": "^GSPC", "NAS100": "^NDX", "GER40": "^GDAXI",
+                "BTCUSD": "BTC-USD", "ETHUSD": "ETH-USD"}
+
+
+def clean_daily(o: np.ndarray, h: np.ndarray, l: np.ndarray, c: np.ndarray) -> tuple[np.ndarray, ...]:
+    """Repair public daily data: highs/lows must contain open and close, and a bar whose range exceeds
+    6x the median range of the previous 20 bars (a known Yahoo FX artefact) is clamped to its body
+    plus that median range. Returns (o, h, l, c, n_clamped)."""
+    h = np.maximum.reduce([h, o, c])
+    l = np.minimum.reduce([l, o, c])
+    rng = h - l
+    clamped = 0
+    for i in range(20, len(c)):
+        med = np.median(rng[i - 20:i])
+        if med > 0 and rng[i] > 6 * med:
+            top, bot = max(o[i], c[i]), min(o[i], c[i])
+            h[i], l[i] = top + med / 2, bot - med / 2
+            rng[i] = h[i] - l[i]
+            clamped += 1
+    return o, h, l, c, clamped
+
+
+def build_yahoo(json_path: Path, symbol: str, out_dir: Path | None = None) -> tuple[Path, int]:
+    """Yahoo chart JSON -> <out>/<symbol>_D1.npz (keys as build()); ask = bid + the spread model.
+    Bar times are the trading DATE at 00:00 UTC."""
+    import json as _json
+    res = _json.loads(json_path.read_text())["chart"]["result"][0]
+    q = res["indicators"]["quote"][0]
+    t = np.array(res["timestamp"], dtype=float)
+    cols = [np.array([np.nan if v is None else v for v in q[k]], dtype=float) for k in ("open", "high", "low", "close")]
+    ok = np.all([np.isfinite(x) & (x > 0) for x in cols], axis=0)
+    t, (o, h, l, c) = t[ok], [x[ok] for x in cols]
+    day = (t + 12 * 3600) // 86400 * 86400                      # Yahoo stamps are local-session; keep the date
+    _, first = np.unique(day[::-1], return_index=True)          # one bar per date (the last reported)
+    keep = np.sort(len(day) - 1 - first)
+    day, o, h, l, c = day[keep], o[keep], h[keep], l[keep], c[keep]
+    o, h, l, c, clamped = clean_daily(o, h, l, c)
+    sp = c * YAHOO_SPREAD_FRACTION[symbol] if symbol in YAHOO_SPREAD_FRACTION else np.full(len(c), YAHOO_SPREAD[symbol])
+    out_dir = out_dir or data_dir()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = out_dir / f"{symbol}_D1.npz"
+    np.savez_compressed(path, utc=day, bo=o, bh=h, bl=l, bc=c, ao=o + sp, ah=h + sp, al=l + sp, ac=c + sp,
+                        vol=np.ones(len(c)))
+    return path, clamped
+
+
 def _ny_offset_hours(utc: np.ndarray) -> np.ndarray:
     """Hours to add to UTC to get New York local time, per timestamp (DST aware)."""
     days = np.unique((utc // 86400).astype(np.int64))

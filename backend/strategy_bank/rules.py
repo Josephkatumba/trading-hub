@@ -554,13 +554,19 @@ def scanned() -> list[dict[str, Any]]:
 
 def alerting(spec: dict[str, Any]) -> bool:
     """May this strategy's signals reach Telegram? EXPERIMENTAL strategies keep their T-034 approval;
-    RESEARCH strategies only after an evidence-based promotion recorded in the qualification registry."""
+    RESEARCH strategies only after an evidence-based promotion recorded in the qualification registry.
+    With TRADEDEN_ALERT_GATE=evidence (alert_gate.py) both also need a recorded forward edge."""
     if spec["status"] == EXPERIMENTAL:
-        return True
-    if spec["status"] == RESEARCH:
+        approved = True
+    elif spec["status"] == RESEARCH:
         from strategy_bank import qualification
-        return qualification.current_status(spec["key"]) == qualification.QUALIFIED
-    return False
+        approved = qualification.current_status(spec["key"]) == qualification.QUALIFIED
+    else:
+        return False
+    if not approved:
+        return False
+    import alert_gate
+    return alert_gate.bank_allows(spec["key"])[0]
 
 
 def load_expansion() -> list[str]:

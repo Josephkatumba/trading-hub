@@ -54,6 +54,9 @@ Still open:
   Phase 1 label. Updating that metadata is a TradeDen change to schedule separately; HQ
   consumption is governed by the CEO decision, not by this field.
 
+## T-037 (2026-12-12)
+- Evidence-based alert gate implemented, off by default (`TRADEDEN_ALERT_GATE=evidence`). Enabling it needs CEO approval and the signal-outcome resolver on. See `backend/T037_LONG_HISTORY_REPORT.md`.
+
 ## Not planned
 - TradeDen placing trades (execution stays outside TradeDen).
 - Tuning strategy parameters to historical replay results.

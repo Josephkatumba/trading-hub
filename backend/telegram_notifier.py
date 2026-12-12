@@ -421,6 +421,10 @@ class TelegramNotifier:
             return skip("shadow_strategy")
         if self.source.strategy_mode(str(confirmation.get("strategy_id") or "trendline")) != "LIVE":
             return skip("strategy_not_live")
+        import alert_gate                   # T-037: off by default; "evidence" needs a forward edge
+        allowed, why = alert_gate.production_allows(str(confirmation.get("strategy_id") or "trendline"))
+        if not allowed:
+            return skip(f"alert_gate: {why}")
         confirmed_at = _parse_time(confirmation.get("confirmed_at"))
         if confirmed_at is None:
             return skip("confirmation_time_unavailable")

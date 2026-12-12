@@ -278,3 +278,14 @@ broker probe scanned 15 instruments with all four strategies, returned 100 verif
 candles and reconnected. Original/canonical hashes and 127 quarantine lines unchanged.
 Actual OIDC login, PostgreSQL migration/backup/restore, DNS/TLS and VPS unattended
 reboot need the external host, tenant and service credentials; these are not verified.
+
+## 2026-12-12 — T-037 long-history research and evidence-based alert gate
+
+Pre-registered (commit 999bd47) re-test on long history: Yahoo daily 2000–2026 for all 16
+instruments and Dukascopy H1 bid/ask 2012–2024 for EURUSD (bulk downloads of the other symbols were
+blocked). No family passed: the daily trend families failed the 2022–26 test, RSI(2), turn-of-month
+and IBS were positive in 2001–2011 but decayed afterwards, and all 14 bank H1 strategies are negative
+on 12 years of EURUSD. Added `backend/alert_gate.py` (TRADEDEN_ALERT_GATE=evidence, off by default):
+a strategy alerts only with a recorded forward record of ≥60 resolved signals, E ≥ +0.05R and
+PF ≥ 1.10. See backend/T037_LONG_HISTORY_REPORT.md. Backend suite: 626 tests run, 1 failure
+(test_weekly_pdf_is_attached) that also fails without these changes.
