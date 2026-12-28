@@ -22,9 +22,9 @@
 
 | Item | Value |
 |---|---|
-| Account | IC Markets cTrader **Demo 10141056**, Raw Trading Ltd (IC Markets SC), Hedging, 1:100 |
+| Account | IC Markets cTrader **Demo** account (number kept private), Raw Trading Ltd (IC Markets SC), Hedging, 1:100 |
 | Balance / equity | $944.81 / $1,529.75. Equity includes floating P&L on manual positions. |
-| Gate defaults | Expected account `10141056`, expected broker `Raw Trading`. The activation code must still be typed by the owner. |
+| Gate defaults | No expected account is set (0), so orders stay blocked until the owner enters the demo account number in the cBot parameters. Expected broker `Raw Trading`. The activation code must still be typed by the owner. |
 | Risk base | **min(balance, equity)**, so floating profit never raises risk. 0.25% × $944.81 = **$2.36 per trade**. |
 | XAUUSD volume | Minimum 0.01 lot = 1 oz, step 1 oz, so the minimum position risks $1 per $1 of stop |
 

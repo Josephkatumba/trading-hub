@@ -7,7 +7,7 @@
 - **The platform now knows when not to trade.** One gate decides what may be published:
   - a 0–100 quality score plus hard vetoes;
   - an evidence-gated strategy lifecycle;
-  - at most 3 signals a day, with cooldowns, duplicate checks, correlated-exposure checks and loss limits;
+  - at most 2 signals a day, with cooldowns, duplicate checks, correlated-exposure checks and loss limits;
   - partial-exit outcome tracking;
   - a community Telegram outbox.
 
@@ -18,7 +18,7 @@
 - **Telegram community distribution is built, tested and left in `dry_run`.** It covers:
   - invite links and revocation;
   - member approval and removal;
-  - administrator approval of each signal;
+  - optional administrator approval of each signal;
   - retries, a delivery log and duplicate protection.
 
   Nothing is sent to any community until you approve a destination and the test results.
@@ -204,7 +204,7 @@ paper).
 
 | Control | Setting |
 |---|---|
-| Daily cap | at most 3 published per day (EAT); **no minimum**, and an empty day is reported as such |
+| Daily cap | at most 2 published per day (EAT); **no minimum**, and an empty day is reported as such |
 | Per strategy | 1 per day |
 | Platform cooldown | 60 min between signals |
 | Symbol cooldown | 4 h |
@@ -233,15 +233,16 @@ paper).
 **Strategy lifecycle and promotion** (`stages.py`):
 
 - **Order:** RESEARCH → EXPERIMENTAL → PAPER_TESTING → VALIDATION → PRODUCTION, plus SUSPENDED.
-- **Promotion is never automatic.** Each step re-checks the evidence:
+- **Promotion is automatic only on evidence.** A daily governance run moves a strategy one step when every
+  requirement passes; no requirement can be waived. `TRADEDEN_AUTONOMOUS_PROMOTION=0` turns this off.
   - **PAPER_TESTING:** ≥ 100 historical trades and ≥ 30 in the test period; development and test
     expectancy both > 0 after costs.
   - **VALIDATION:** also ≥ 30 resolved paper signals with expectancy > 0, drawdown ≤ 8R, and
     walk-forward ≥ 2/3 of folds positive.
   - **PRODUCTION:** evidence tier VALIDATED (includes Holm-adjusted significance and 2× costs);
     ≥ 60 paper signals with expectancy ≥ 0.05R and PF ≥ 1.10; Monte Carlo
-    P(10R drawdown in 100 signals) < 20%; **owner approval**.
-- **Suspension** is the only automatic move.
+    P(10R drawdown in 100 signals) < 20%; a passing independent out-of-sample test; no owner hold.
+- **Demotion and suspension** are also automatic.
 - **Audit trail:** history is append-only, with who, why and the evidence for each change.
 
 ## 7. Telegram setup
@@ -336,7 +337,7 @@ days of real bank signals: 168 candidates, 37 watchlist, 131 rejected, **0 publi
   - ambiguity, short exits at the ask, pending fill, expiry and cancel, time exit, and restart
     idempotency;
   - metrics and Monte Carlo;
-  - promotion gates and owner approval, seeding that never reaches production, and monitor
+  - promotion gates, seeding that never reaches production, and monitor
     auto-suspension;
   - Telegram: dry-run sends nothing, production needs the approval flag, test destination, duplicate
     keys, retry then success, final failure, crash-safe `unknown`, invites, revoke, members and audit;

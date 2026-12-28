@@ -62,9 +62,9 @@ namespace cAlgo.Robots
         [Parameter("Execution mode", DefaultValue = ExecutionMode.SignalsOnly, Group = "Safety")]
         public ExecutionMode Mode { get; set; }
 
-        // Defaults match the owner's verified IC Markets (Raw Trading Ltd) demo account 10141056 (checked 2026-11-23).
+        // No account number ships with the source: 0 fails the gate, so enter your own demo account number to allow orders.
         // Any other account or broker fails the gate (SignalsOnly), and live accounts are refused regardless.
-        [Parameter("Expected demo account number (required for orders)", DefaultValue = 10141056, Group = "Safety")]
+        [Parameter("Expected demo account number (required for orders)", DefaultValue = 0, Group = "Safety")]
         public int ExpectedAccountNumber { get; set; }
 
         [Parameter("Expected broker", DefaultValue = "Raw Trading", Group = "Safety")]

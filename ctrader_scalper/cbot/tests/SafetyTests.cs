@@ -84,7 +84,7 @@ public static class SafetyTests
         Check("invalid stop gives zero size", Sizing.Compute(10000, 0.25, 0, 0.01, 0.01, 1, 1, 10000).Units == 0);
         Check("negative stop gives zero size", Sizing.Compute(10000, 0.25, -1, 0.01, 0.01, 1, 1, 10000).Units == 0);
         Check("volume max respected", Sizing.Compute(1e9, 0.25, 0.05, 0.01, 0.01, 1, 1, 500).Units == 500);
-        // ---------------- the owner's demo 10141056 (2026-11-23): balance 944.81, equity 1529.75, XAUUSD min 1 oz
+        // ---------------- a small demo account (2026-11-23): balance 944.81, equity 1529.75, XAUUSD min 1 oz
         double riskBase = Math.Min(944.81, 1529.75);
         Check("risk base uses the lower of balance and equity", riskBase == 944.81);
         SizeResult typical = Sizing.Compute(riskBase, 0.25, 7.27, 0.01, 0.01, 1, 1, 100000);
@@ -109,7 +109,7 @@ public static class SafetyTests
         }
         Check("20,000 random sizings never exceed 0.25% risk and never shrink the stop", allOk);
 
-        // ---------------- EXECUTION_TEST planning (account 10141056 after manual positions closed: 1514.48)
+        // ---------------- EXECUTION_TEST planning (after manual positions closed: 1514.48)
         Func<TestInput> ti = () => new TestInput { GateReason = null, AlreadyExecuted = false, ConflictingPositions = 0, TradingEnabled = true,
             SessionBlocked = false, RiskBase = 1514.48, RiskPercent = 0.25, Atr = 4.3, Spread = 0.10, Bid = 3640.00, Ask = 3640.10,
             MinVolume = 1, PipSize = 0.01, PipValue = 0.01, CommissionRate = 3e-5 };

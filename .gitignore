@@ -162,3 +162,11 @@ playwright-report/
 
 # Consistent private session snapshots; never commit credentials or runtime databases
 quant_labs/session_private_backups/
+
+# Private business notes (this repository is public)
+income-sprint/
+
+# Daily demo reports: generated locally, they carry account details
+ctrader_scalper/forward/reports/
+# Order-placing EA without a demo-only guard; kept local
+mql5/TickPulseScalper.mq5

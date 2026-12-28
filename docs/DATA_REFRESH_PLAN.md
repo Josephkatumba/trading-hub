@@ -27,14 +27,14 @@ can only produce *independent* evidence from three sources, and all three need t
 
 | Item | Finding |
 |---|---|
-| Engine terminal | `C:\Program Files\MetaTrader 5 IC Markets Global\terminal64.exe`, server `ICMarketsSC-Demo` |
+| Engine terminal | IC Markets MT5 terminal, demo server |
 | Bar cap | `config\common.ini` → `MaxBars=100000`. This is why M1 holds exactly about 100k bars and the CSV histories hold 99,999 rows |
-| Broker history stored locally (`bases\ICMarketsSC-Demo\history\<symbol>\*.hcc`) | XAUUSD 1998–2026; EURUSD 1971–2026; BTCUSD, ETHUSD, USTEC (NAS100), US500, DE40 (GER40), GBPJPY 2022–2026 |
-| Other terminals | **9 MT5/MT4 terminals are installed** (Exness, FBS, XM, Blueberry, Goat/Atlas Funded, generic). Any download must name the IC Markets terminal explicitly. The existing tool does; the engine relies on the default terminal (`TRADING_HUB_MT5_TERMINAL_PATH` is not set) |
+| Broker history stored locally (`bases\<server>\history\<symbol>\*.hcc`) | XAUUSD 1998–2026; EURUSD 1971–2026; BTCUSD, ETHUSD, USTEC (NAS100), US500, DE40 (GER40), GBPJPY 2022–2026 |
+| Other terminals | Several MT5/MT4 terminals from other brokers are installed. Any download must name the IC Markets terminal explicitly. The existing tool does; the engine relies on the default terminal (`TRADING_HUB_MT5_TERMINAL_PATH` is not set) |
 | Existing tool | `quant_labs/maintenance/m1_history_refresh.py` + `quant_labs/docs/M1_MAINTENANCE_RUNBOOK.md`: prepared and tested, **never executed**. It refuses while the engine answers or while `maxbars` < 1,000,000; writes only NEW folders; reports gaps without filling them; checks that overlapping minutes are identical |
 | Gap in the tool | It extends **M1 only**. M15/H1/H4/D1 are copied byte-for-byte from the old cache, so **nothing is extended past 2026-10-19 on those timeframes**. A forward mode is needed (section 5) |
 | Config backup | The runbook says a backup exists at `%LOCALAPPDATA%\TradeDen\mt5_config_backup\…`; **that folder no longer exists**, so a fresh backup is part of the window |
-| Disk | 108 GB free on C:. The new caches are roughly 1–3 GB (inside OneDrive; see KNOWN_ISSUES #1) |
+| Disk | Enough free space. The new caches are roughly 1–3 GB |
 
 ## 3. Why the engine has to stop (and why this is short)
 
@@ -127,7 +127,7 @@ I estimate about half a day, with tests, and it can be done before the window wi
 | 1 | Preflight with the engine running: `python -m quant_labs.maintenance.m1_history_refresh` (read-only; prints `engine.reasons` and the terminal data folder); record `/api/health` | no research job running |
 | 2 | `python -m quant_labs.maintenance.m1_history_refresh --backup-config` (copies the IC Markets `config` folder to `%LOCALAPPDATA%\TradeDen\mt5_config_backup\<UTC>\` with a SHA-256 manifest; read-only on MT5) | backup path printed |
 | 3 👤 | `STOP TRADING HUB.bat` (sets STOPPED, so the watchdog will not relaunch) | port 8000 closed |
-| 4 👤 | MT5 → Tools → Options → Charts → **Max. bars in chart: Unlimited**; OK; close MT5 completely; reopen; wait for `ICMarketsSC-Demo` | `common.ini` shows the new MaxBars |
+| 4 👤 | MT5 → Tools → Options → Charts → **Max. bars in chart: Unlimited**; OK; close MT5 completely; reopen; wait for the demo server to connect | `common.ini` shows the new MaxBars |
 | 5 | `python -m quant_labs.maintenance.m1_history_refresh --apply --start 2024-10-15 --presample-start 2022-01-01 --forward-start 2026-10-01` | `REFRESH_REPORT.json` written |
 | 6 👤 | `START TRADING HUB.bat` | `/api/health`: MT5 connected, 16 markets, execution disabled |
 | 7 | Verification (section 8), including `python -m research.edge_live_replay --bars backend/data/research/bars_forward_<UTC>` | all pass |

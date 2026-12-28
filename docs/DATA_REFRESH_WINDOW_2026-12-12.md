@@ -17,10 +17,10 @@ FX, metals and indices are closed for the whole window. Crypto models miss about
 
 | Check | Result |
 |---|---|
-| Preflight (`python -m quant_labs.maintenance.m1_history_refresh`) | Runs; finds the IC Markets terminal and its data folder `…\MetaQuotes\Terminal\010E0471…`; correctly reports the engine RUNNING (all 4 guard signals) |
+| Preflight (`python -m quant_labs.maintenance.m1_history_refresh`) | Runs; finds the IC Markets terminal and its data folder; correctly reports the engine RUNNING (all 4 guard signals) |
 | Refresh tool tests (`quant_labs.maintenance.test_m1_refresh`) | OK |
 | MT5 `MaxBars` | 100000 (must be raised in the window) |
-| Disk | 112 GB free on C: (needs about 1–3 GB) |
+| Disk | Sufficient (needs about 1–3 GB) |
 | Seal commands | Added: `research_cli seal / seal-audit / sealed`, tested |
 | Confirmatory runner | `research.edge_v8_confirm`: smoke test OK; refuses until the presample is sealed |
 | Config backup | None exists yet: made in step 2 |
@@ -34,7 +34,7 @@ FX, metals and indices are closed for the whole window. Crypto models miss about
 | 1 | Claude | Preflight: `python -m quant_labs.maintenance.m1_history_refresh`. Record `/api/health` and `/api/publication/overview`. Run `python -m publication.cli paper-verify` | Engine RUNNING detected; publication disabled; paper chain ok |
 | 2 | 👤 or Terminal panel | `python -m quant_labs.maintenance.m1_history_refresh --backup-config` | Backup path and SHA-256 manifest printed |
 | 3 | 👤 | `cd backend; python -m ops.control stop`, then **wait** until port 8000 stops listening (about 5 s). Starting again too soon leaves the old process running | `netstat -ano \| findstr :8000` shows nothing |
-| 4 | 👤 | In MT5 (IC Markets Global): Tools → Options → Charts → **Max. bars in chart: Unlimited** → OK; close MT5 completely; reopen; wait for `ICMarketsSC-Demo` | `common.ini` shows the new MaxBars |
+| 4 | 👤 | In MT5 (IC Markets Global): Tools → Options → Charts → **Max. bars in chart: Unlimited** → OK; close MT5 completely; reopen; wait for the demo server to connect | `common.ini` shows the new MaxBars |
 | 5 | Claude | `python -m quant_labs.maintenance.m1_history_refresh --apply --start 2024-10-15 --presample-start 2022-01-01 --forward-start 2026-10-01` | `REFRESH_REPORT.json` written |
 | 6 | 👤 | Decide MaxBars: **restore 100000** (recommended), close and reopen MT5 | `common.ini` shows 100000 |
 | 7 | Claude | `cd backend; python -m ops.control start`; wait for `/api/health` | MT5 connected, 16 markets, execution disabled, publication disabled, recorder on |

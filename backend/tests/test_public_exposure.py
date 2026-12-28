@@ -16,7 +16,7 @@ sys.path.insert(0, str(BACKEND))
 
 import main  # noqa: E402
 
-SECRET_LOGIN = 333840872
+SECRET_LOGIN = 123456789
 SECRET_SERVER = "ExampleBroker-Demo 7"
 
 

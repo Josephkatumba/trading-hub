@@ -8,7 +8,7 @@
   - cTrader logged `stopped by user` at 21:16:17 UTC; the last heartbeat was 21:15:58.
   - The window now open is the older cTrader 5.9.5 install (Copy page). The bot ran in cTrader 5.10.22.
   - The copy-mode build (fwd-tdn-001) was never compiled in cTrader: the `.algo` dates from 20:20 UTC.
-- **Account:** Demo 10141056 (Raw Trading Ltd = IC Markets SC), balance and equity **$1,516.46**, no open positions.
+- **Account:** Demo (number kept private; Raw Trading Ltd = IC Markets SC), balance and equity **$1,516.46**, no open positions.
 - **Bridge:** running in the Terminal tab "TradeDen bridge". It forwarded 2 Garden signals (US500 21:00, AUDUSD 21:15); the cBot wasn't running to receive them.
 - **Engine:** healthy. MT5 connected, scanner ready, Strategy Bank worker running (last scan 21:30 UTC, no errors).
   - No bank signals since 15:30 UTC. That looks market-driven, not a stall.
