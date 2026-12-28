@@ -64,12 +64,36 @@ def resample(m1: pd.DataFrame, minutes: int) -> pd.DataFrame:
     return out
 
 
+def connect_mt5(mt5) -> str | None:
+    """Attach to the one terminal TradeDen is pinned to (backend/mt5_terminal.py); returns the error, if any.
+
+    Several MT5 terminals are installed; an unpinned initialize() can attach to another broker.
+    Only the two terminal settings are read from backend/.env, never its credentials.
+    """
+    import importlib.util
+    import os
+
+    from dotenv import dotenv_values
+
+    backend = Path(__file__).resolve().parents[2] / "backend"
+    spec = importlib.util.spec_from_file_location("tradeden_mt5_terminal", backend / "mt5_terminal.py")
+    terminal = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(terminal)
+    settings = dotenv_values(backend / ".env")
+    for key in (terminal.PATH_ENV, terminal.SERVER_ENV):
+        if settings.get(key):
+            os.environ.setdefault(key, settings[key])
+    ok, error = terminal.initialize(mt5)
+    return None if ok else error
+
+
 def export_from_mt5(symbols=tuple(INSTRUMENTS), bars: int = 99_999) -> None:
     """Refresh data/<symbol>_M1.csv.gz from a logged-in MetaTrader 5 terminal."""
     import MetaTrader5 as mt5  # optional dependency
 
-    if not mt5.initialize():
-        raise RuntimeError(f"MT5 initialize failed: {mt5.last_error()}")
+    error = connect_mt5(mt5)
+    if error:
+        raise RuntimeError(f"MT5 initialize failed: {error}")
     DATA_DIR.mkdir(exist_ok=True)
     for s in symbols:
         mt5.symbol_select(s, True)

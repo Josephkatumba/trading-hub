@@ -64,9 +64,13 @@ def _fingerprint(bot_token: str, chat_id: str) -> str:
     return hashlib.sha256(f"{bot_token}|{chat_id}".encode()).hexdigest()
 
 
-def verify_telegram(send_test: bool, by: str, client: Any = None) -> dict[str, Any]:
+def verify_telegram(send_test: bool, by: str, client: Any = None, permissions_only: bool = False) -> dict[str, Any]:
     """Check the community destination: token works, chat exists, the bot is an administrator allowed to
-    post, and (send_test) a test message is delivered. Records the result; never logs the token."""
+    post, and (send_test) a test message is delivered. Records the result; never logs the token.
+
+    permissions_only (owner decision 2026-12-21: no test message in the community channel): the checks run
+    and nothing is posted; a pass counts as verified. The first real signal is then the first delivery."""
+    send_test = send_test and not permissions_only
     from publication import telegram_channel as tc
     chat = os.getenv("TRADEDEN_COMMUNITY_CHAT_ID", "").strip()
     bot_token = tc.token()
@@ -90,6 +94,9 @@ def verify_telegram(send_test: bool, by: str, client: Any = None) -> dict[str, A
         if send_test and all(v["ok"] for v in checks.values()):
             res = c.send(chat, TEST_TEXT)
             checks["test_message"] = {"ok": bool((res or {}).get("message_id")), "detail": f"message_id {(res or {}).get('message_id')}"}
+        elif permissions_only:
+            rec["method"] = "permissions_only"
+            checks["test_message"] = {"ok": True, "detail": "not sent: owner chose a permission check only (2026-12-21)"}
         else:
             checks["test_message"] = {"ok": False, "detail": "not sent" + ("" if send_test else " (use --send-test)")}
     except Exception as exc:          # noqa: BLE001 - any API failure means "not verified"

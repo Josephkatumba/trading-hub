@@ -101,7 +101,7 @@ class DeliveryTests(unittest.TestCase):
                      '📊 Instrument: <b>' + self.signal['symbol'], '📈 Direction: <b>', '⏰ Timeframe: M15', '🎯 Entry: ',
                      '🛑 Stop Loss: ', '💰 Take Profit: ', '⚖️ Risk/Reward: 1:', '📋 <b>WHY THIS SIGNAL?</b>', 'Compression escape fixture',
                      'Session: London (07-12 UTC)', '🔬 Classification: EXPERIMENTAL PAPER SIGNAL · RESEARCH ONLY',
-                     '⚠️ Research observation only. Not a validated trading recommendation.', '🆔 ' + self.signal['signal_id']):
+                     '⚠️ Research observation only. Not a validated trading recommendation.', '✅ Status: CONFIRMED', '🆔 ' + self.signal['signal_id']):
             self.assertIn(part, text)
         restarted = Store(self.tmp.name)  # application restart
         self.assertTrue(restarted.recover())
@@ -118,6 +118,28 @@ class DeliveryTests(unittest.TestCase):
         self.store.recover()
         self.notify(fake)
         self.assertEqual(fake.sent, [])
+
+    def test_certain_non_delivery_is_retried_once_and_still_expires(self):
+        from telegram_notifier import TelegramError
+        self.store.approve_delivery(approval([CODEX + ('PAPER_CANDIDATE',)]))
+        with mock.patch('quant_live.telegram.time.time', return_value=ASOF):
+            self.notify(FakeTelegram(error=TelegramError('network error (ConnectError)', not_sent=True)))
+        self.assertEqual(self.state(), 'QUEUED')
+        fake = FakeTelegram()
+        self.notify(fake, at=ASOF + 5)                        # inside the retry wait
+        self.assertEqual(fake.sent, [])
+        self.notify(fake, at=ASOF + 11)
+        self.notify(fake, at=ASOF + 30)
+        self.assertEqual((len(fake.sent), self.state()), (1, 'SENT'))
+
+    def test_retry_never_outlives_the_age_limit(self):
+        from telegram_notifier import TelegramError
+        self.store.approve_delivery(approval([CODEX + ('PAPER_CANDIDATE',)]))
+        with mock.patch('quant_live.telegram.time.time', return_value=ASOF):
+            self.notify(FakeTelegram(error=TelegramError('Too Many Requests', 429, not_sent=True)))
+        fake = FakeTelegram()
+        self.notify(fake, at=ASOF + 121)
+        self.assertEqual((fake.sent, self.state()), ([], 'EXPIRED'))
 
     def test_http_rejection_recorded_as_failed(self):
         self.store.approve_delivery(approval([CODEX + ('PAPER_CANDIDATE',)]))
@@ -212,7 +234,10 @@ class DeliveryTests(unittest.TestCase):
                                                                                'horizon_seconds': 3600, 'atr': 0.1, 'rationale': 'x'}]}).process(at(2), ASOF + 1800)
         Runtime(self.store, lambda *a: {'status': 'TIMED_OUT'}).process(at(3), ASOF + 2700)
         stale = {**at(4), 'quote': {**self.data['quote'], 'tick_at': ASOF}}
-        Runtime(self.store, lambda *a: {'status': 'COMPLETE', 'decisions': []}).process(stale, ASOF + 3600)
+        idle = lambda *a: {'status': 'COMPLETE', 'decisions': []}
+        Runtime(self.store, idle).process(stale, ASOF + 3600)   # old quote, bar still in time: left for the next snapshot
+        self.assertEqual(diagnostics(self.store)['models']['codex:compression_escape@0.1.0']['stale_input_rejected'], 0)
+        Runtime(self.store, idle).process(stale, ASOF + 3600 + 1801)                    # now the bar is too old too
         short = {**at(5), 'frames': {**at(5)['frames'], 'H1': at(5)['frames']['H1'][-10:]}}
         Runtime(self.store, lambda *a: {'status': 'COMPLETE', 'decisions': []}).process(short, ASOF + 4500)
         d = diagnostics(self.store)['models']['codex:compression_escape@0.1.0']

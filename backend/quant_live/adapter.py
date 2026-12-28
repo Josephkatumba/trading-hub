@@ -35,11 +35,14 @@ def from_collector(symbol,broker,frames,quote,metadata,basis,normalize):
     asof=quote['received_at'];normalized={};quality={}
     point=metadata.get('point')
     if not point or not math.isfinite(point):raise ValueError('instrument point unavailable')
-    for tf,rows in frames.items():
-        if tf not in TF_SECONDS:continue
-        normalized[tf],quality[tf]=normalize_frame(rows,tf,point,basis,normalize,asof)
     tick=normalize(quote['raw_tick_at'],basis)
     tick_at=datetime.fromisoformat(tick['normalized_utc']).timestamp() if tick.get('normalization_status')=='VERIFIED' else None
+    # A bar is closed once a tick at or after its end has arrived. The wall clock alone would close a
+    # half-built bar after a disconnect or sleep, when the terminal has stopped receiving ticks.
+    closed_by=asof if tick_at is None else min(asof,tick_at)
+    for tf,rows in frames.items():
+        if tf not in TF_SECONDS:continue
+        normalized[tf],quality[tf]=normalize_frame(rows,tf,point,basis,normalize,closed_by)
     data={'symbol':symbol,'broker_symbol':broker,'asof':asof,'source':'MT5_SHARED_COLLECTOR','source_basis':basis,
           'time_verified':tick_at is not None,'quote':{'bid':quote['bid'],'ask':quote['ask'],'tick_at':tick_at},
           'metadata':metadata,'frames':normalized,'data_quality':quality}

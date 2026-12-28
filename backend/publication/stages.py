@@ -17,8 +17,10 @@ Minimum evidence (all R after spread, commission and slippage):
                  walk-forward); >= 60 resolved paper signals, expectancy >= 0.05R, profit factor >= 1.10;
                  Monte Carlo risk of a 10R drawdown within the next 100 signals below 20%; and (V8 policy)
                  a PASSING independent out-of-sample test, forward one-sided p < 0.05, the last 20 forward
-                 signals positive, >= 2 of 3 chronological forward thirds positive, paper drawdown within
-                 policy, not held by the owner; approved by the owner or by autonomous governance
+                 signals positive, >= 2 of 3 chronological forward thirds positive, regime robustness (>= 2
+                 market regimes with >= 15 forward signals each, none with expectancy <= 0; added 2026-12-21),
+                 paper drawdown within policy, not held by the owner; approved by the owner or by autonomous
+                 governance
 History is append-only (strategy_stages.jsonl): every change keeps who, when, why and the evidence.
 """
 from __future__ import annotations
@@ -35,7 +37,7 @@ NEXT = {"RESEARCH": "EXPERIMENTAL", "EXPERIMENTAL": "PAPER_TESTING", "PAPER_TEST
         "VALIDATION": "PRODUCTION"}
 FORWARD_VALIDATION = {"resolved": 30, "expectancy_r": 0.0}
 FORWARD_PRODUCTION = {"resolved": 60, "expectancy_r": 0.05, "profit_factor": 1.10, "mc_dd_r": 10.0, "mc_max_prob": 0.20,
-                      "p_max": 0.05, "recent_min": 0.0, "thirds_min": 2}
+                      "p_max": 0.05, "recent_min": 0.0, "thirds_min": 2, "regimes_min": 2}
 PASSING_VERDICTS = ("PROMISING", "PASS", "PASSED", "SUPPORTED", "CONFIRMED", "VALIDATED")
 
 
@@ -128,6 +130,10 @@ def check(strategy: str, target: str, hist: dict[str, Any] | None, forward: dict
         req(rec is not None and rec > FORWARD_PRODUCTION["recent_min"], f"no recent deterioration: last 20 forward signals {rec}R > 0")
         th = f.get("thirds_positive")
         req(th is not None and th >= FORWARD_PRODUCTION["thirds_min"], f"robust over time: {th} of 3 forward thirds positive (>= 2)")
+        rm, rn = f.get("regimes_measured") or 0, f.get("regimes_negative") or []
+        req(rm >= FORWARD_PRODUCTION["regimes_min"] and not rn,
+            f"regime robustness: {rm} market regimes with >= 15 forward signals (>= {FORWARD_PRODUCTION['regimes_min']}), "
+            f"none negative{' (negative: ' + ', '.join(rn) + ')' if rn else ''}")
         from publication.config import OWNER_HOLDS
         req(strategy not in OWNER_HOLDS, f"not held by the owner{': ' + OWNER_HOLDS[strategy] if strategy in OWNER_HOLDS else ''}")
         req(owner_approved or governance, "approval: owner, or autonomous governance with every requirement above passed")

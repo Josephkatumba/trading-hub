@@ -15,11 +15,13 @@ from fastapi import FastAPI, Query, Request, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from dotenv import load_dotenv
-from ops.control import read_state, set_state
+from ops import monitor as system_monitor
+from ops.control import read_state
 
 load_dotenv()
 
 import market_data
+import mt5_terminal
 from scanner import analyze_symbol
 from strategies import CORE_FIELDS, REGISTRY as STRATEGIES, SHADOW, TRENDLINE, TRENDLINE_V5_SHADOW, MarketInput
 from shadow_report import load_shadow_report
@@ -85,8 +87,32 @@ _MT5_LOCK = threading.RLock()
 _MT5_SESSION: dict[str, Any] = {"initialized": False, "initializations": 0}
 
 
+# A terminal may be gone for a moment (LiveUpdate restart, crash, broker maintenance). TradeDen keeps
+# running and reattaches by itself; only the owner pauses it (ops.control).
+MT5_RETRY_SECONDS = 20.0
+
+
+def _mt5_state(state: str, detail: str | None = None) -> None:
+    """Log a connection transition once, not on every retry."""
+    if _MT5_SESSION.get("state") != (state, detail):
+        _MT5_SESSION["state"] = (state, detail)
+        (LOGGER.info if state == "CONNECTED" else LOGGER.warning)("MT5 %s%s", state, f": {detail}" if detail else "")
+        mt5_terminal.log_event(state, detail)
+
+
+def _mt5_lost(detail: str) -> tuple[bool, str]:
+    close_mt5()
+    _MT5_SESSION["retry_at"] = monotonic_time.monotonic() + MT5_RETRY_SECONDS
+    _mt5_state("LOST", detail)
+    return False, f"{detail}; TradeDen stays running and reconnects automatically"
+
+
 def ensure_mt5() -> tuple[bool, str | None]:
-    """Return (connected, error), initializing or re-initializing only when needed."""
+    """Return (connected, error), initializing or re-initializing only when needed.
+
+    Losing the terminal never changes the owner's RUNNING/PAUSED/STOPPED intent. After a loss TradeDen
+    reattaches only to a terminal that is already running: it never relaunches one its owner closed.
+    """
     if mt5 is None:
         return False, "MetaTrader5 package is unavailable"
     with _MT5_LOCK:
@@ -95,38 +121,41 @@ def ensure_mt5() -> tuple[bool, str | None]:
         if _MT5_SESSION["initialized"]:
             try:
                 terminal = mt5.terminal_info()
-                if terminal is not None and getattr(terminal, "connected", True):
-                    return True, None
                 if terminal is None:
-                    set_state('PAUSED', 'MT5 disappeared; explicit resume required', expected='RUNNING')
-                    close_mt5()
-                    return False, 'MT5 closed; Tradeden paused'
+                    return _mt5_lost("MT5 terminal closed or restarting")
                 # The terminal owns broker reconnection. Reinitializing IPC here can
                 # reopen a terminal whose window is in the middle of closing.
-                return False, 'MT5 broker connection unavailable; waiting for terminal recovery'
-            except Exception:
+                if not getattr(terminal, "connected", True):
+                    _mt5_state("BROKER_OFFLINE")
+                    return False, 'MT5 broker connection unavailable; waiting for terminal recovery'
+                problem = mt5_terminal.identity_error(mt5, terminal)
+                if problem:
+                    return _mt5_lost(problem)
+                _mt5_state("CONNECTED")
+                return True, None
+            except Exception as exc:
                 LOGGER.exception("MT5 liveness check failed")
-                set_state('PAUSED', 'MT5 liveness check failed; explicit resume required', expected='RUNNING')
-                close_mt5()
-                return False, 'MT5 connection failed; Tradeden paused'
+                return _mt5_lost(f"MT5 liveness check failed ({type(exc).__name__})")
+        if monotonic_time.monotonic() < _MT5_SESSION.get('retry_at', 0):
+            return False, f'MT5 disconnected; next attempt within {MT5_RETRY_SECONDS:.0f} seconds'
+        _MT5_SESSION['retry_at'] = monotonic_time.monotonic() + MT5_RETRY_SECONDS
+        if _MT5_SESSION.get("launch_used") and not mt5_terminal.process_running():
+            _mt5_state("WAITING_FOR_TERMINAL")
+            return False, 'MT5 terminal is not running; open it and TradeDen reconnects automatically'
+        _MT5_SESSION["launch_used"] = True
         try:
-            retry_at = _MT5_SESSION.get('retry_at', 0)
-            if monotonic_time.monotonic() < retry_at:
-                return False, 'MT5 recovery cooldown (60 seconds)'
-            _MT5_SESSION['retry_at'] = monotonic_time.monotonic() + 60
-            terminal_path = os.getenv("TRADING_HUB_MT5_TERMINAL_PATH")
-            connected = bool(mt5.initialize(path=terminal_path, timeout=15000) if terminal_path else mt5.initialize())
+            connected, error = mt5_terminal.initialize(mt5)
         except Exception as exc:
             LOGGER.exception("MT5 initialization failed")
-            set_state('PAUSED', 'MT5 initialization exception; explicit resume required', expected='RUNNING')
-            return False, str(exc)
+            connected, error = False, str(exc)
         _MT5_SESSION["initializations"] += 1
         _MT5_SESSION["initialized"] = connected
         if connected:
             _MT5_SESSION['retry_at'] = 0
+            _mt5_state("CONNECTED")
             return True, None
-        set_state("PAUSED", "MT5 initialization failed; explicit resume required", expected="RUNNING")
-        return False, str(getattr(mt5, "last_error", lambda: "MT5 terminal is unavailable")())
+        _mt5_state("INIT_FAILED", error)
+        return False, error
 
 
 def close_mt5() -> None:
@@ -185,7 +214,7 @@ async def lifespan(_app: FastAPI):
             return signal_outcomes.mt5_fetch(mt5, ensure_mt5, os.getenv("TRADING_HUB_MT5_SOURCE_TIMEZONE"))(broker, timeframe, start, end)
     quant_worker = quant_live_service.start(stop, quant_history)
     # Signal publication (V7): scoring, gate, lifecycle tracking and community Telegram outbox.
-    # Off unless TRADEDEN_PUBLICATION_ENABLED=1; Telegram dry_run unless separately configured.
+    # TRADEDEN_PUBLICATION_ENABLED: 1 = on, 0 = off, unset = starts only once publication is armed (governance below).
     # It reads bars only and has no order capability.
     def publication_bars(symbol, timeframe, start, end):
         broker = mt5_symbol(symbol)
@@ -206,7 +235,8 @@ async def lifespan(_app: FastAPI):
     from market_intel import briefings as intel_briefings
     intel_briefings.start(stop)
     # Read-only cTrader Open API account link (DEMO only, OAuth "accounts" scope); idles until authorised.
-    ctrader_account = ctrader_openapi_service.start(stop)
+    ctrader_account = ctrader_openapi_service.start(stop, {s: SYMBOL_ALIASES.get(s, [s]) for s in WATCHLIST})
+    background.append(threading.Thread(target=system_monitor.loop, args=(stop,), name="tradeden-system-monitor", daemon=True))
     for thread in background:
         thread.start()
     try:
@@ -533,6 +563,12 @@ def latest_scan(now: datetime | None = None) -> tuple[list[dict[str, Any]], dict
     return markets, scan, freshness
 
 
+# Symbols the latest scan skipped because the terminal's history was behind its live ticks.
+LAGGING_HISTORY: dict[str, list[str]] = {}
+# M1 is left out: an ask-only tick can open a minute without a bid bar, so M1 lag is not proof.
+HISTORY_SECONDS = {"M5": 300, "M15": 900, "H1": 3600, "H4": 14400, "D1": 86400}
+
+
 def _market_snapshot() -> list[dict[str, Any]]:
     started_clock = datetime.now(timezone.utc)
     started = monotonic_time.perf_counter()
@@ -552,6 +588,7 @@ def _market_snapshot() -> list[dict[str, Any]]:
                               elapsed_ms=round((monotonic_time.perf_counter() - started) * 1000, 2))
         return []
 
+    lagging: dict[str, list[str]] = {}
     markets: list[dict[str, Any]] = []
     # Setups of enabled strategies other than trendline; the top-level market
     # fields stay the trendline setup, so these are persisted as their own episodes.
@@ -625,6 +662,14 @@ def _market_snapshot() -> list[dict[str, Any]]:
             bars, unavailable = market_data.fetch_timeframes(mt5, actual, data_plan, fetched={
                 "M15": market_data.bars_from_rates(rates, include_spread=quant_spreads),
                 "H1": market_data.bars_from_rates(h1_rates, include_spread=quant_spreads)}, include_spread=quant_spreads)
+            # The tick was read before the bars, so a bar series that ends before it is still being
+            # synchronised by the terminal and its newest bar is half-built. Skip the symbol until it
+            # catches up instead of treating that bar as a closed candle.
+            behind = mt5_terminal.history_lag(bars, raw_tick_epoch, HISTORY_SECONDS)
+            if behind:
+                lagging[normalize_symbol(requested)] = behind
+                bars_by_symbol.pop(normalize_symbol(requested), None)
+                continue
             if quant_spreads:
                 try:
                     mode = getattr(info, "trade_mode", None)
@@ -710,6 +755,10 @@ def _market_snapshot() -> list[dict[str, Any]]:
             markets.append(market)
             strategy_markets.extend(setups.values())
             scanned.append((market, results, setups))
+        if lagging != LAGGING_HISTORY:
+            LOGGER.warning("MT5 history behind live ticks, symbols skipped this scan: %s", lagging or "none (caught up)")
+        LAGGING_HISTORY.clear()
+        LAGGING_HISTORY.update(lagging)
     except Exception as exc:
         LOGGER.exception("Market scan failed")
         with _STATE_LOCK:
@@ -749,6 +798,15 @@ def _market_snapshot() -> list[dict[str, Any]]:
                           error=None, elapsed_ms=round((monotonic_time.perf_counter() - started) * 1000, 2),
                           strategy_results=strategy_results)
     return markets
+
+
+@app.get("/api/system/status")
+def system_status(request: Request):
+    """Every component judged by data flow (see ops/monitor.py), not by whether this API answers."""
+    if os.getenv("TRADING_HUB_AUTH_MODE", "private") != "private" or not request.client or \
+            request.client.host not in ("127.0.0.1", "::1", "testclient"):
+        raise HTTPException(403, "Local owner view only")
+    return system_monitor.build()
 
 
 @app.get("/api/health")

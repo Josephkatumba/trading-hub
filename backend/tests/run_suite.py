@@ -25,6 +25,8 @@ with tempfile.TemporaryDirectory() as temporary:
     # A locally activated paper consumer must not change legacy fixture assumptions.
     # Live-consumer tests explicitly opt in within their own isolated test scope.
     os.environ["TRADEDEN_QUANT_LIVE_ENABLED"] = "0"
+    # The owner's terminal pin describes the real machine, not the fake brokers used in tests.
+    os.environ["TRADING_HUB_MT5_TERMINAL_PATH"] = os.environ["TRADING_HUB_MT5_EXPECTED_SERVER_PREFIX"] = ""
     if args.timeout > 0:
         faulthandler.dump_traceback_later(args.timeout, exit=True)
     suite = unittest.defaultTestLoader.discover(str(backend / "tests"))

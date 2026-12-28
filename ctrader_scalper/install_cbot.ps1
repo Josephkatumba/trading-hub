@@ -1,9 +1,10 @@
-# Installs (or updates) the TradeDen Scalper cBot source into cTrader's Algo folder.
+﻿# Installs (or updates) the TradeDen Scalper cBot source into cTrader's Algo folder.
 #   powershell -ExecutionPolicy Bypass -File ctrader_scalper\install_cbot.ps1            # install / update
 #   powershell -ExecutionPolicy Bypass -File ctrader_scalper\install_cbot.ps1 -DryRun    # show what would happen
 #   powershell -ExecutionPolicy Bypass -File ctrader_scalper\install_cbot.ps1 -Bot TradeDenCollector   # data-only collector
+#   powershell -ExecutionPolicy Bypass -File ctrader_scalper\install_cbot.ps1 -Bot TradeDenHistoryExport   # one-off data-only history export
 # It only copies source files. It never starts the cBot, never touches accounts or settings.
-param([switch]$DryRun, [ValidateSet('TradeDenScalper', 'TradeDenCollector')][string]$Bot = 'TradeDenScalper')
+param([switch]$DryRun, [ValidateSet('TradeDenScalper', 'TradeDenCollector', 'TradeDenHistoryExport')][string]$Bot = 'TradeDenScalper')
 $ErrorActionPreference = 'Stop'
 
 $src = Join-Path $PSScriptRoot "cbot\$Bot.cs"

@@ -103,6 +103,11 @@ class Store:
         with self.db() as c:
             c.execute('UPDATE outbox SET state=?,body=?,updated=? WHERE signal=? AND state="IN_FLIGHT"',(state,json.dumps(body),at,sid))
             self.event(c,sid,'TELEGRAM_'+state,body,at)
+    def requeue_delivery(self,sid,body,queued_at,at):
+        """IN_FLIGHT -> QUEUED after a certain non-delivery. Keeps the original time, so expiry still applies."""
+        with self.db() as c:
+            c.execute('UPDATE outbox SET state="QUEUED",body=?,updated=? WHERE signal=? AND state="IN_FLIGHT"',(json.dumps(body),queued_at,sid))
+            self.event(c,sid,'TELEGRAM_RETRY',body,at)
     # ----- Notification categories B (research observations) and C (intelligence briefings) -----
     def _notifications(self,c):
         c.execute('CREATE TABLE IF NOT EXISTS notifications(id TEXT PRIMARY KEY,category TEXT,ref TEXT,state TEXT,message TEXT,body TEXT,created REAL,updated REAL)')

@@ -49,7 +49,7 @@ def candidate_from_bank(s: dict[str, Any]) -> dict[str, Any]:
         "quote_age_s": None if s.get("executable") else 10 ** 6,
         "features": q.get("features") or {}, "quality": {"expected_r": q.get("expected_r"), "grade": q.get("grade")},
         "regime": s.get("regime") or {}, "reason": s.get("explanation"),
-        "invalidation": None,
+        "invalidation": None, "time_exit_at": s.get("time_exit_at"),
     }
 
 
@@ -90,6 +90,20 @@ class Pipeline:
     def consider(self, candidates: list[dict[str, Any]], now: datetime | None = None) -> list[dict[str, Any]]:
         now = now or datetime.now(timezone.utc)
         with self._lock:
+            # Idempotent per candidate: a restart that replays part of the bank log (the cursor is saved after
+            # the decisions) must not decide, publish or count the same setup twice.
+            decided = {str(d.get("candidate_id")) for d in store.read(self._p("decisions.jsonl", decisions_file))
+                       if d.get("candidate_id") is not None}
+            decided |= {str(s.get("candidate_id")) for s in self.signals().values() if s.get("candidate_id") is not None}
+            fresh, batch_ids = [], set()
+            for c in candidates:
+                cid = c.get("candidate_id")
+                if cid is not None and (str(cid) in decided or str(cid) in batch_ids):
+                    continue
+                if cid is not None:
+                    batch_ids.add(str(cid))
+                fresh.append(c)
+            candidates = fresh
             assessed = []
             for c in candidates:
                 stage = stages.stage_of(str(c.get("strategy")), self.stage_path)

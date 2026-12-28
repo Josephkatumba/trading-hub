@@ -15,6 +15,12 @@ Safety:
   * snapshots the new cache as a new content-addressed dataset and prints its ID.
 Adopting the new dataset for evaluation is a separate owner decision.
 
+Added 2026-12-21 (owner approval to open the sealed presample for H-B1/H-B2):
+  * --presample-only with --presample-timeframes (e.g. H1): fetch only the presample, only those timeframes.
+    H-B1/H-B2 are pre-registered on H1 bars (H4/D1 resampled from H1), and 2022 H1 history is within the
+    terminal's default max bars, so no M1 refresh and no MaxBars change are needed. The engine must still
+    be stopped (same fail-closed guard). Coverage is reported per symbol (first/last bar, gaps).
+
 Added 2026-12-03 (edge research data refresh, docs/DATA_REFRESH_PLAN.md):
   * --forward-start: every timeframe from that date to now into a NEW bars_forward_<UTC> cache, with the
     broker's current symbol/swap spec; bars that overlap the old cache must be identical (reported);
@@ -236,6 +242,8 @@ def main():
     p.add_argument('--presample-start', default=None, help='also fetch untouched pre-sample history from this date (e.g. 2022-01-01) up to 2024-08-14')
     p.add_argument('--forward-start', default=None, help='also fetch every timeframe from this date (e.g. 2026-10-01) to now into a new forward cache')
     p.add_argument('--backup-config', action='store_true', help='only back up the terminal config folder (read-only on MT5; engine may run)')
+    p.add_argument('--presample-only', action='store_true', help='fetch only the presample (needs --presample-start); no M1 refresh, no MaxBars minimum')
+    p.add_argument('--presample-timeframes', default='M15,H1,H4,D1,M1', help='comma-separated presample timeframes')
     a = p.parse_args()
     if a.backup_config:
         import os
@@ -263,6 +271,26 @@ def main():
         raise SystemExit('TradeDen engine came back: ' + '; '.join(again['reasons']))
     if not mt5.initialize(path=TERMINAL):
         raise SystemExit(f'MT5 initialize failed: {mt5.last_error()}')
+    if a.presample_only:
+        try:
+            if not a.presample_start:
+                raise SystemExit('--presample-only needs --presample-start')
+            maxbars = mt5.terminal_info().maxbars
+            stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
+            pre_out = ROOT / f'backend/data/research/bars_presample_{stamp}'
+            tfs = tuple(t.strip() for t in a.presample_timeframes.split(',') if t.strip())
+            pre_report = presample(mt5, download, symbols, datetime.fromisoformat(a.presample_start).replace(tzinfo=timezone.utc),
+                                   datetime.fromisoformat(PRESAMPLE_END).replace(tzinfo=timezone.utc), pre_out, timeframes=tfs)
+        finally:
+            mt5.shutdown()  # closes this script's IPC connection only
+        sys.path.insert(0, str(ROOT))
+        from quant_labs.data import snapshot
+        result = {'mode': 'PRESAMPLE_ONLY', 'maxbars': maxbars, 'timeframes': list(tfs),
+                  'presample': {'cache': str(pre_out), 'dataset': snapshot(pre_out, ROOT / 'quant_labs/state/shared'), 'symbols': pre_report},
+                  'adoption': 'sealed research data only; nothing adopted'}
+        (pre_out / 'REFRESH_REPORT.json').write_text(json.dumps(result, indent=1), encoding='utf-8')
+        print(json.dumps(result, indent=1))
+        return
     try:
         maxbars = mt5.terminal_info().maxbars
         if maxbars < a.min_maxbars:

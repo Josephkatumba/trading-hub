@@ -23,7 +23,7 @@ PAUSED disables engine recovery and starts no background workers. A state transi
 
 Windows logon respects saved intent: RUNNING can recover, STOPPED stays stopped, and missing/corrupt intent cannot launch MT5. PAUSED is not automatically recovered if its API process is absent.
 
-Broker disconnects retain the IPC session and let MT5 reconnect itself, without invoking initialize again. A vanished terminal, liveness exception or failed initialization changes RUNNING to PAUSED and requires explicit resume. The MT5 API cannot reliably distinguish a terminal crash from closing its window; both conservatively pause. An explicit start/resume may initialize/launch the configured MT5 terminal. Tradeden never terminates an MT5 installation.
+Broker disconnects retain the IPC session and let MT5 reconnect itself, without invoking initialize again. **Changed 14 December 2026** (see `SYSTEM_RECOVERY_2026-12-14.md`): a vanished terminal, liveness exception or failed initialization no longer changes the owner's state. TradeDen stays RUNNING and tries to reattach every 20 seconds, but only to a terminal process that is already running, so a terminal its owner closed is never reopened. Each engine start may launch the configured MT5 terminal once. Tradeden never terminates an MT5 installation.
 
 Broker execution remains disabled. No Telegram category, qualification rule, strategy configuration, data store or research history is changed. Telegram sends already in flight may finish while workers drain. A pre-existing experimental report rendering error with missing uptime coverage now displays `unknown`.
 

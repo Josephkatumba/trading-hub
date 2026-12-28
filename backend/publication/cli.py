@@ -20,7 +20,8 @@
   python -m publication.cli governance-report [--date YYYY-MM-DD]
   python -m publication.cli publication-status           is community publishing armed, and why not
   python -m publication.cli emergency-stop on|off ["reason"]
-  python -m publication.cli telegram-verify [--send-test]  check destination + bot rights (+ test message)
+  python -m publication.cli telegram-verify [--send-test | --permissions-only]
+                                                  check destination + bot rights (+ test message; or none)
 
 Reads backend/.env like the engine. Never prints the bot token.
 """
@@ -68,6 +69,7 @@ def main() -> None:
     sub.add_parser("publication-status")
     p = sub.add_parser("emergency-stop"); p.add_argument("state", choices=("on", "off")); p.add_argument("reason", nargs="?", default="")
     p = sub.add_parser("telegram-verify"); p.add_argument("--send-test", action="store_true")
+    p.add_argument("--permissions-only", action="store_true", help="verify without posting anything (owner decision)")
     p = sub.add_parser("summary"); p.add_argument("period", choices=("daily", "weekly"))
     p = sub.add_parser("paper-sync"); p.add_argument("--since", default=None)
     p = sub.add_parser("paper-report"); p.add_argument("period", choices=("daily", "weekly", "monthly")); p.add_argument("--strategy")
@@ -159,7 +161,7 @@ def main() -> None:
         out(safety.set_emergency_stop(a.state == "on", "cli", a.reason))
     elif a.cmd == "telegram-verify":
         from publication import safety
-        out({k: v for k, v in safety.verify_telegram(a.send_test, "cli").items() if k != "fingerprint"})
+        out({k: v for k, v in safety.verify_telegram(a.send_test, "cli", permissions_only=a.permissions_only).items() if k != "fingerprint"})
     elif a.cmd == "paper-report":
         from publication import paper
         out(paper.report(a.period, strategy=a.strategy))

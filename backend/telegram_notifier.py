@@ -83,9 +83,11 @@ def _redact(text: str, token: str | None) -> str:
 
 class TelegramError(Exception):
     def __init__(self, message: str, status: int | None = None, retryable: bool = False,
-                 retry_after: float | None = None) -> None:
+                 retry_after: float | None = None, not_sent: bool = False) -> None:
         super().__init__(message)
         self.status, self.retryable, self.retry_after = status, retryable, retry_after
+        # True only when Telegram certainly did not accept the message, so resending cannot duplicate it.
+        self.not_sent = not_sent
 
 
 class TelegramClient:
@@ -111,7 +113,8 @@ class TelegramClient:
             else:
                 response = self._http.post(f"{API_BASE}/bot{self._token}/{method}", json=payload or {})
         except httpx.HTTPError as exc:
-            raise TelegramError(f"network error ({type(exc).__name__})", retryable=True) from None
+            raise TelegramError(f"network error ({type(exc).__name__})", retryable=True,
+                                not_sent=isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout))) from None
         try:
             body = response.json()
         except ValueError:
@@ -122,7 +125,7 @@ class TelegramClient:
         retry_after = (body.get("parameters") or {}).get("retry_after") if isinstance(body, dict) else None
         description = _redact(str(body.get("description") or f"HTTP {status}"), self._token)
         raise TelegramError(description, status, retryable=status == 429 or status >= 500,
-                            retry_after=float(retry_after) if isinstance(retry_after, (int, float)) else None)
+                            retry_after=float(retry_after) if isinstance(retry_after, (int, float)) else None, not_sent=status == 429)
 
     def get_me(self) -> dict[str, Any]:
         return self._call("getMe")

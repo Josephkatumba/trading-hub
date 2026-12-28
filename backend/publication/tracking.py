@@ -9,7 +9,8 @@ Conservative conventions (stated in every outcome message where they apply):
   * a pending entry fills at the zone edge reached first (the worse edge), never better
   * a pending signal that reaches TP1 before filling is CANCELLED (no entry); one not filled in time EXPIRES
   * an active signal still open at hold_until is closed at that bar's close (EXPIRED)
-Realized R = sum(fraction x R at exit) - costs (spread + commission) in R. Losses are never removed.
+Realized R = sum(fraction x R at exit) - commission in R (the spread is already paid through the ask/bid
+fills). Losses are never removed.
 """
 from __future__ import annotations
 
@@ -43,7 +44,16 @@ def position(s: dict[str, Any]) -> dict[str, Any]:
     if hits and s["exit_plan"].get("breakeven_after_tp1"):
         stop = fill
     return {"fill": fill, "risk": risk, "sign": sign, "hits": len(hits), "remaining": round(1 - closed, 6),
-            "realized_partial": realized, "stop": stop, "cost_r": (s.get("cost_price") or 0.0) / risk if risk else 0.0}
+            "realized_partial": realized, "stop": stop, "cost_r": _cost(s) / risk if risk else 0.0}
+
+
+def _cost(s: dict[str, Any]) -> float:
+    """Price cost deducted from the outcome. Fills and exits are already at the executable side (ask/bid),
+    so only the commission remains (as in the paper record). Signals recorded before 2026-12-21 carry no
+    commission_price and keep their original spread-plus-commission deduction."""
+    if s.get("commission_price") is not None:
+        return float(s["commission_price"])
+    return float(s.get("cost_price") or 0.0)
 
 
 def _targets(s: dict[str, Any]) -> list[float]:

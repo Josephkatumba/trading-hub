@@ -12,8 +12,12 @@ Delivery guarantees:
   * a message is marked `sending` before the API call. If the process dies mid-call, the record is left
     `unknown` at restart and is NOT re-sent automatically (an administrator checks the channel and
     resolves it), so a crash can never produce a duplicate
-  * retryable failures (network, HTTP 429, 5xx) back off exponentially up to MAX_ATTEMPTS; other
-    failures are final. Every attempt is written to delivery_log.jsonl (no token, chat ids masked)
+  * only a certain non-delivery (no connection was made, or HTTP 429) is retried, with exponential
+    backoff up to MAX_ATTEMPTS. An uncertain outcome (read timeout, HTTP 5xx) is recorded `unknown` and
+    never re-sent automatically. Other failures are final. Every attempt is written to
+    delivery_log.jsonl (no token, chat ids masked)
+  * in test mode every message is prefixed with TEST_LABEL, so a test chat can never mistake it for a
+    real signal
 """
 from __future__ import annotations
 
@@ -28,6 +32,8 @@ import httpx
 
 from publication import store
 from publication.config import publication_dir, telegram_mode
+
+TEST_LABEL = "<b>[TEST DELIVERY - not a trading signal, do not trade]</b>\n"
 
 LOGGER = logging.getLogger("trading_hub.publication.telegram")
 MAX_ATTEMPTS = 6
@@ -159,7 +165,7 @@ def deliver(client_factory: Callable[[], ChannelClient] | None = None, mode: str
     """One delivery pass over queued messages. Returns counts by result."""
     from publication import safety
     mode = mode or telegram_mode()
-    counts = {"sent": 0, "dry_run": 0, "retry": 0, "failed": 0, "blocked": 0, "halted": 0}
+    counts = {"sent": 0, "dry_run": 0, "retry": 0, "failed": 0, "blocked": 0, "halted": 0, "unknown": 0}
     due = [r for r in outbox(path).values() if r.get("status") == "queued"
            and datetime.fromisoformat(r["next_attempt_at"]).timestamp() <= (now or time.time())]
     due.sort(key=lambda r: r["created_at"])
@@ -205,8 +211,16 @@ def deliver(client_factory: Callable[[], ChannelClient] | None = None, mode: str
             attempts = int(r.get("attempts") or 0) + 1
             _update(r["key"], path, status="sending", attempts=attempts)
             try:
-                res = client.send(chat, r["text"])
+                res = client.send(chat, (TEST_LABEL + r["text"]) if mode == "test" else r["text"])
             except TelegramError as exc:
+                if exc.retryable and not getattr(exc, "not_sent", False):
+                    # Uncertain outcome (read timeout, HTTP 5xx): Telegram may have posted it. Never resend
+                    # automatically; an administrator checks the channel and resolves (resolve_unknown).
+                    _update(r["key"], path, status="unknown", error=f"{exc} (delivery uncertain; not resent)")
+                    store.append(log_path or log_file(), {"key": r["key"], "mode": mode, "chat": mask(chat), "attempt": attempts,
+                                                          "result": "unknown", "error": str(exc), "at": store.now_iso()})
+                    counts["unknown"] += 1
+                    continue
                 final = not exc.retryable or attempts >= MAX_ATTEMPTS
                 wait = exc.retry_after or min(MAX_BACKOFF_S, 5.0 * 2 ** (attempts - 1))
                 nxt = datetime.now(timezone.utc) + timedelta(seconds=wait)

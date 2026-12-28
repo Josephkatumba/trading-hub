@@ -77,7 +77,8 @@ def report(signals: Iterable[dict[str, Any]], scope: str | None = None) -> dict[
     closed = sorted([s for s in rows if s.get("closed") and _filled(s) and s.get("realized_r") is not None],
                     key=lambda s: s["events"][-1]["at"])
     rs = [float(s["realized_r"]) for s in closed]
-    planned = [float(s["rr"]["tp2"]) for s in closed if s.get("rr", {}).get("tp2") is not None]
+    planned = [float(s["rr"].get("main", s["rr"].get("tp2"))) for s in closed
+               if s.get("rr", {}).get("main", s.get("rr", {}).get("tp2")) is not None]
     groups: dict[str, dict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
     for s in closed:
         r = float(s["realized_r"])

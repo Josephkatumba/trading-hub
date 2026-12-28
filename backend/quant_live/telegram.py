@@ -5,9 +5,10 @@ Delivery is fail-closed. A queued preview is SENT only when ALL hold at delivery
   * a recorded CEO delivery approval in the store (EXPERIMENTAL only; production cannot be approved);
   * the model is EXPERIMENTAL, scan-enabled, alert-enabled and inside the approval scope;
   * the signal is at most 120 seconds old;
-  * the outbox row is atomically claimed QUEUED -> IN_FLIGHT (one attempt per signal).
+  * the outbox row is atomically claimed QUEUED -> IN_FLIGHT.
 Uncertain network outcomes become DELIVERY_UNKNOWN and are never replayed, so a signal can
-never be sent twice, including across restarts. Otherwise the preview is recorded as DRY_RUN.
+never be sent twice, including across restarts. Only a certain non-delivery (no connection was made,
+or HTTP 429) goes back to QUEUED and is retried while the signal is still inside its age limit. Otherwise the preview is recorded as DRY_RUN.
 """
 from datetime import datetime,timezone,timedelta
 from html import escape
@@ -19,6 +20,7 @@ from .store import TIERS
 DELIVERY_ENV='TRADEDEN_QUANT_LIVE_TELEGRAM_ENABLED'
 MAX_AGE=120
 MIN_INTERVAL=1.1
+RETRY_SECONDS=10
 EAT=timezone(timedelta(hours=3))
 
 def delivery_enabled():return os.getenv(DELIVERY_ENV,'').strip()=='1'
@@ -71,6 +73,7 @@ def message(s,tier=None):
         escape(str(s.get('rationale') or 'The model supplied no rationale.')),
         escape('; '.join(context))+'.',
         '🔬 Classification: '+escape(classification),
+        '✅ Status: CONFIRMED · paper tracking until stop, target or time limit',
         '⚠️ Research observation only. Not a validated trading recommendation. No broker order placed.',
         '🕒 '+at.strftime('%Y-%m-%d %H:%M UTC')+' / '+at.astimezone(EAT).strftime('%H:%M EAT')+' · time limit '+deadline.strftime('%Y-%m-%d %H:%M UTC'),
         '🆔 '+escape(s['signal_id'])])
@@ -103,14 +106,14 @@ class ExperimentalNotifier:
         now=time.time() if now is None else now;count=0
         approval=self.store.delivery_approval();self.live=bool(delivery_enabled() and approval)
         for row in sorted(self.store.outbox(),key=lambda r:r['updated']):
-            if row['state']!='QUEUED':continue
+            if row['state']!='QUEUED' or json.loads(row['body'] or '{}').get('retry_at',0)>now:continue
             if row['signal'].endswith('#outcome'):count+=self._outcome(row,approval,now);continue
             s=self.store.signal(row['signal']);m=self.store.model(s['lab'],s['model_key'],s['model_version'])
             tier=self.store.tier(s['lab'],s['model_key'],s['model_version']) if m else None
             if not m or m['status']!='EXPERIMENTAL' or not m['scan_enabled']:state='SUPPRESSED'
             elif now-s['entry_at']>MAX_AGE or now<s['entry_at']-5:state='EXPIRED'
             elif self.live and m['alert_enabled'] and tier and s.get('confirmed'):
-                count+=self._send(s,tier,now);continue
+                count+=self._send(s,tier,now,row);continue
             else:state='DRY_RUN'
             with self.store.db() as c:
                 c.execute('UPDATE outbox SET state=?,body=?,updated=? WHERE signal=? AND state="QUEUED"',
@@ -130,13 +133,21 @@ class ExperimentalNotifier:
                 self.calls+=1
                 try:result=transport.send_message(self.chat_id,row['message'],parse_mode='HTML')
                 except Exception as exc:
+                    if self._requeue(row,exc):return 1
                     status=getattr(exc,'status',None)
                     self.store.finish_delivery(row['signal'],'DELIVERY_UNKNOWN' if status is None else 'FAILED',{'error':str(exc)[:300],'status':status},time.time());return 1
                 self.store.finish_delivery(row['signal'],'SENT',{'message_id':(result or {}).get('message_id'),'sent_at':time.time()},time.time());return 1
             state='DRY_RUN'
         with self.store.db() as c:c.execute('UPDATE outbox SET state=?,body=?,updated=? WHERE signal=? AND state="QUEUED"',(state,json.dumps({'outbound_calls':0,'kind':'OUTCOME'}),now,row['signal']))
         return 1
-    def _send(self,s,tier,now):
+    def _requeue(self,row,exc):
+        """Retry later only when Telegram certainly did not accept the message; age limits still end it."""
+        if getattr(exc,'not_sent',False) is not True:return False
+        at=time.time();prior=json.loads(row['body'] or '{}')
+        self.store.requeue_delivery(row['signal'],{'attempts':prior.get('attempts',0)+1,'error':str(exc)[:300],'status':getattr(exc,'status',None),
+                                                   'retry_at':at+max(RETRY_SECONDS,getattr(exc,'retry_after',None) or 0)},row['updated'],at)
+        return True
+    def _send(self,s,tier,now,row):
         transport=self._transport()
         if transport is None:
             with self.store.db() as c:c.execute('UPDATE outbox SET state="DRY_RUN",body=?,updated=? WHERE signal=? AND state="QUEUED"',(json.dumps({'reason':'TELEGRAM_NOT_CONFIGURED','outbound_calls':0}),now,s['signal_id']))
@@ -149,6 +160,7 @@ class ExperimentalNotifier:
         throttle(self.sleep);self.calls+=1
         try:result=transport.send_message(self.chat_id,text,parse_mode='HTML')
         except Exception as exc:
+            if self._requeue(row,exc):return 1
             status=getattr(exc,'status',None)
             # No HTTP status: the request may have reached Telegram. Never replay it.
             state='DELIVERY_UNKNOWN' if status is None else 'FAILED'

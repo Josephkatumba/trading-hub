@@ -23,7 +23,8 @@ def fwd(rs):
     m = performance.metrics(rs)
     return {"resolved": m["signals"], "expectancy_r": m["expectancy_r"], "profit_factor": m["profit_factor"],
             "max_drawdown_r": m["max_drawdown_r"], "ci95": m["ci95"], "monte_carlo": performance.monte_carlo(rs),
-            **paper.robustness(rs)}
+            **paper.robustness(rs),
+            **paper.regime_robustness([("TRENDING" if i % 2 else "RANGING", r) for i, r in enumerate(rs)])}
 
 
 GOOD = [1.6, -1.0, 1.4, 0.9, -1.0, 1.5, 1.2, -1.0, 1.3, 0.8] * 7        # 70 signals, clearly positive
@@ -208,11 +209,39 @@ class SafetyTests(Env):
         self.assertFalse(safety.data_quality(rows, NOW)["ok"])
         self.assertTrue(safety.data_quality(rows[10:], NOW)["ok"])
 
+    def test_permission_only_verification_posts_nothing(self):
+        env = {"TRADEDEN_COMMUNITY_CHAT_ID": "-1001234567890", "TRADEDEN_COMMUNITY_BOT_TOKEN": "123:abc"}
+        from publication.config import telegram_mode
+        with mock.patch.dict(os.environ, env):
+            f = Fake(can_post=False)
+            self.assertFalse(safety.verify_telegram(False, "t", f, permissions_only=True)["ok"])   # rights still required
+            for bad in (Fake(status="member"), Fake(kind="private")):
+                self.assertFalse(safety.verify_telegram(False, "t", bad, permissions_only=True)["ok"])
+            f = Fake()
+            rec = safety.verify_telegram(True, "t", f, permissions_only=True)   # --send-test is overridden
+            self.assertTrue(rec["ok"])
+            self.assertEqual((f.sent, rec["method"]), ([], "permissions_only"))
+            self.assertTrue(safety.telegram_verified())
+            self.assertEqual(telegram_mode(), "production")
+        self.assertEqual(telegram_mode(), "dry_run")                       # no community chat: never production
+
     def test_status_not_armed_without_production_and_verification(self):
         st = safety.status(decisions=[], stage_path=self.sp)
         self.assertFalse(st["armed"])
         self.assertTrue(any("PRODUCTION" in r for r in st["reasons"]))
         self.assertTrue(any("not configured or not verified" in r for r in st["reasons"]))
+
+    def test_regime_robustness_stats(self):
+        r = paper.regime_robustness([("TRENDING", 1.0)] * 20 + [("RANGING", -0.5)] * 16 + [("BREAKOUT", 2.0)] * 3
+                                    + [(None, 5.0)] * 10 + [("UNKNOWN", 5.0)] * 10)
+        self.assertEqual(r["regimes_measured"], 2)                 # BREAKOUT has too few; unlabelled ignored
+        self.assertEqual(r["regimes_negative"], ["RANGING"])
+        self.assertEqual(r["regimes"]["BREAKOUT"]["n"], 3)
+
+    def test_production_revoked_when_a_regime_turns_negative(self):
+        f = {**fwd(GOOD), "regimes_negative": ["RANGING"]}
+        self.assertTrue(any("regime robustness lost" in x for x in governance.revocation_reasons("s", f, IND_OK)))
+        self.assertFalse(any("regime" in x for x in governance.revocation_reasons("s", fwd(GOOD), IND_OK)))
 
     def test_robustness_stats(self):
         r = paper.robustness(GOOD)

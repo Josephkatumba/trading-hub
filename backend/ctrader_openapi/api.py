@@ -20,6 +20,7 @@ from . import oauth
 from . import protocol as P
 from . import service as S
 from .client import Disconnected, OpenApiError
+from .market import TIMEFRAMES
 
 router = APIRouter(prefix="/api/broker/ctrader", tags=["broker"])
 LOCAL_HOSTS = ("127.0.0.1", "::1", "testclient")
@@ -76,6 +77,27 @@ def account(request: Request, closed_limit: int = Query(50, ge=0, le=500)):
 def closed_trades(request: Request, limit: int = Query(500, ge=1, le=5000), offset: int = Query(0, ge=0)):
     _local_only(request)
     return S.SERVICE.closed_trades(limit=limit, offset=offset)
+
+
+@router.get("/market")
+def market(request: Request):
+    """Live cTrader quotes, collection counters and stored candle coverage."""
+    _local_only(request)
+    out = S.SERVICE.market_status()
+    out["coverage"] = S.SERVICE.market.store.coverage() if S.SERVICE.market else []
+    return out
+
+
+@router.get("/market/candles")
+def market_candles(request: Request, symbol: str = Query(min_length=2, max_length=20), timeframe: str = Query("M15", max_length=4),
+                   limit: int = Query(500, ge=1, le=5000)):
+    _local_only(request)
+    if S.SERVICE.market is None:
+        raise HTTPException(503, "cTrader market data collection is not running")
+    if timeframe.upper() not in TIMEFRAMES:
+        raise HTTPException(422, f"timeframe must be one of {', '.join(TIMEFRAMES)}")
+    return {"source": "ctrader_open_api", "symbol": symbol.upper(), "timeframe": timeframe.upper(),
+            "candles": S.SERVICE.market.store.candles(symbol.upper(), timeframe.upper(), limit)}
 
 
 @router.get("/oauth/start")

@@ -104,8 +104,11 @@ class Runtime:
             self.store.add_candles(snapshot)
             models=[m for p in self.providers.values() for m in p.models()]
             # Per-cycle cap controls laptop work without imposing a strategy-count limit.
-            selected=[models[(self.cursor+i)%len(models)] for i in range(min(8,len(models)))]
-            self.cursor=(self.cursor+8)%max(1,len(models))
+            # Alert-enabled models are evaluated every cycle, first; the rest rotate behind them.
+            priority=[m for m in models if m['alert_enabled'] and m['scan_enabled'] and m['status']=='EXPERIMENTAL']
+            rest=[m for m in models if m not in priority];slots=min(max(0,8-len(priority)),len(rest))
+            selected=priority+[rest[(self.cursor+i)%len(rest)] for i in range(slots)]
+            self.cursor=(self.cursor+slots)%max(1,len(rest))
             for model in selected:
                 if time.monotonic()>=budget:break
                 if snapshot['symbol'] not in model['manifest']['instruments']:continue
@@ -113,11 +116,14 @@ class Runtime:
                 if not bars:continue
                 close=bars[-1]['utc']+TF_SECONDS[model['manifest']['timeframe']]
                 marker=hashlib.sha256(canonical([model['lab'],model['key'],model['version'],snapshot['symbol'],close])).hexdigest()
+                tick=snapshot.get('quote',{}).get('tick_at')
+                # Only the quote is old (queue delay, quiet market) and the bar is still in time: leave the
+                # bar unclaimed so the next snapshot evaluates it. Every freshness limit stays as it was.
+                if numeric(tick) and now-tick>30 and 0<=now-close<=2*TF_SECONDS[model['manifest']['timeframe']]:continue
                 if not self.store.claim(marker,now):continue
                 ident={'lab':model['lab'],'key':model['key'],'version':model['version'],'symbol':snapshot['symbol'],'bar_closed_at':close,
                        'data_shortfall':{tf:[len(snapshot['frames'].get(tf,[])),n] for tf,n in model['manifest'].get('requirements',{}).items() if len(snapshot['frames'].get(tf,[]))<n}}
                 # Fail closed before spending a model worker on stale/unverified input.
-                tick=snapshot.get('quote',{}).get('tick_at')
                 if not numeric(tick) or not -5<=now-tick<=30 or not 0<=now-close<=2*TF_SECONDS[model['manifest']['timeframe']]:
                     self.store.finish_run(marker,'REJECTED',{**ident,'reason':'STALE_OR_FUTURE_INPUT'});continue
                 result=self.runner(self.store,model,snapshot);runs.append({'model':model['key'],**result})

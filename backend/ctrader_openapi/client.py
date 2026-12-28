@@ -199,6 +199,12 @@ class Session:
         if symbol_ids:
             await self.request(P.UNSUBSCRIBE_SPOTS_REQ, {"ctidTraderAccountId": account_id, "symbolId": symbol_ids})
 
+    async def trendbars(self, account_id: int, symbol_id: int, period: int, from_ms: int, to_ms: int) -> list[dict[str, Any]]:
+        _, res = await self.request(P.GET_TRENDBARS_REQ, {"ctidTraderAccountId": account_id, "symbolId": symbol_id,
+                                                          "period": period, "fromTimestamp": from_ms, "toTimestamp": to_ms},
+                                    historical=True, timeout=60)
+        return res.get("trendbar") or []
+
     async def deals(self, account_id: int, from_ms: int, to_ms: int, max_rows: int = 1000) -> list[dict[str, Any]]:
         """All deals in [from_ms, to_ms], split into week-long windows and halved when the broker truncates."""
         out: list[dict[str, Any]] = []

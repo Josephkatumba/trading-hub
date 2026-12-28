@@ -54,7 +54,7 @@ def _hist_summary(hist: dict[str, Any] | None) -> dict[str, Any]:
 
 def _fwd_summary(f: dict[str, Any]) -> dict[str, Any]:
     keys = ("resolved", "expectancy_r", "profit_factor", "max_drawdown_r", "ci95", "p_one_sided", "t_stat",
-            "recent_expectancy_r", "thirds_positive", "first_outcome", "last_outcome", "symbols")
+            "recent_expectancy_r", "thirds_positive", "regimes_measured", "regimes_negative", "first_outcome", "last_outcome", "symbols")
     return {**{k: f.get(k) for k in keys}, "p_drawdown_10r": (f.get("monte_carlo") or {}).get("p_drawdown_10r")}
 
 
@@ -66,6 +66,8 @@ def revocation_reasons(strategy: str, f: dict[str, Any], ind: dict[str, Any] | N
         out.append(f"forward profit factor {f.get('profit_factor')} < 1.0")
     if f.get("recent_expectancy_r") is not None and f["recent_expectancy_r"] < 0:
         out.append(f"last 20 forward signals {f['recent_expectancy_r']}R < 0 (deterioration)")
+    if f.get("regimes_negative"):
+        out.append(f"regime robustness lost: forward expectancy <= 0 in {', '.join(f['regimes_negative'])}")
     if (f.get("max_drawdown_r") or 0) > POLICY.max_drawdown_r:
         out.append(f"forward drawdown {f.get('max_drawdown_r')}R > {POLICY.max_drawdown_r}R")
     if not stages.independent_passes(ind):

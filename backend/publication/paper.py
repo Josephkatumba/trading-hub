@@ -189,6 +189,7 @@ def sync(bank_path: Path | None = None, out_path: Path | None = None, stage_path
                    "classification": a["classification"], "vetoes": a["vetoes"], "net_rr": a["net_rr"],
                    "cost_share": a["cost_share"], "policy_pass": bool(d["approved"]), "gate_reasons": d["reasons"],
                    "in_design_regime": (s.get("regime") or {}).get("in_design_regime"),
+                   "regime": (s.get("regime") or {}).get("regime"),
                    "session": (c.get("features") or {}).get("session"), "scorer": scoring.SCORER_VERSION,
                    "backfilled": (datetime.now(timezone.utc) - at).total_seconds() > BACKFILL_AFTER_H * 3600,
                    "duplicate_of": dup, "missed_entry": s.get("executable") is False}
@@ -287,13 +288,31 @@ def forward_record(strategy: str, path: Path | None = None, policy_pass_only: bo
     m = performance.metrics(rs) if rs else {"signals": 0}
     return {"resolved": m.get("signals", 0), "expectancy_r": m.get("expectancy_r"), "profit_factor": m.get("profit_factor"),
             "max_drawdown_r": m.get("max_drawdown_r"), "monte_carlo": performance.monte_carlo(rs), "ci95": m.get("ci95"),
-            **robustness(rs), "symbols": sorted({r["symbol"] for r in rows}),
+            **robustness(rs), **regime_robustness([(r.get("regime"), r["outcome"]["net_r"]) for r in rows]),
+            "symbols": sorted({r["symbol"] for r in rows}),
             "first_outcome": rows[0]["outcome"]["outcome_at"] if rows else None,
             "last_outcome": rows[-1]["outcome"]["outcome_at"] if rows else None,
             "source": "paper record" + (" (gate-passing signals)" if policy_pass_only else "")}
 
 
 RECENT_N = 20
+REGIME_MIN_N = 15            # forward signals a market regime needs before its result counts
+
+
+def regime_robustness(pairs: list[tuple[str | None, float]]) -> dict[str, Any]:
+    """Forward result by market regime at confirmation (market_regime.tag, recorded with each paper signal).
+    regimes             {label: {"n", "expectancy_r"}} for every labelled regime
+    regimes_measured    regimes with >= REGIME_MIN_N signals
+    regimes_negative    measured regimes whose expectancy is <= 0
+    Signals without a regime label (recorded before 2026-12-21, or UNKNOWN) are not counted here."""
+    by: dict[str, list[float]] = {}
+    for label, r in pairs:
+        if label and label != "UNKNOWN":
+            by.setdefault(str(label), []).append(float(r))
+    regimes = {k: {"n": len(v), "expectancy_r": round(sum(v) / len(v), 4)} for k, v in sorted(by.items())}
+    measured = [k for k, v in regimes.items() if v["n"] >= REGIME_MIN_N]
+    return {"regimes": regimes, "regimes_measured": len(measured),
+            "regimes_negative": [k for k in measured if regimes[k]["expectancy_r"] <= 0]}
 
 
 def robustness(rs: list[float]) -> dict[str, Any]:

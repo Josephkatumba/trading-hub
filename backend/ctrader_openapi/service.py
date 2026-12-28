@@ -19,6 +19,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import sqlite3
 import threading
 import time
 from datetime import datetime, timezone
@@ -29,6 +30,7 @@ from . import normalize as N
 from . import oauth
 from . import protocol as P
 from .client import Disconnected, OpenApiError, Session, ws_url
+from .market import MarketCollector
 
 LOGGER = logging.getLogger("trading_hub.ctrader_openapi")
 UNREALIZED_POLL_SECONDS = 2.0
@@ -53,7 +55,9 @@ def _reporting_tz() -> str:
 
 
 class AccountService:
-    def __init__(self, url_override: str | None = None):
+    def __init__(self, url_override: str | None = None, market: MarketCollector | None = None):
+        self.market = market                      # optional market data collection on the same connection
+        self.market_ids: set[int] = set()
         self.url_override = url_override or os.getenv("CTRADER_OPENAPI_WS_URL")
         self._lock = threading.RLock()
         self._thread: threading.Thread | None = None
@@ -265,6 +269,9 @@ class AccountService:
                 self.account_id, self.ctid_account, self.subscribed = account_id, match, set()
                 self.health["permission_scope"] = scope
             await self._load_static(session, account_id)
+            if self.market is not None:
+                self.market_ids = self.market.attach(self.light_symbols)
+                await self._ensure_symbol_details(session, account_id, self.market_ids)
             await self._resync(session, account_id)
             await self._load_deals(session, account_id, full=self.history_from_ms is None)
             await self._update_spots(session, account_id)
@@ -285,6 +292,7 @@ class AccountService:
                     deals_due.clear()
                     await self._load_deals(session, account_id, full=False)
                     last_deals = now
+                await self._collect_market(session, account_id)
                 try:
                     await asyncio.wait_for(session.closed.wait(), timeout=UNREALIZED_POLL_SECONDS)
                 except asyncio.TimeoutError:
@@ -344,9 +352,18 @@ class AccountService:
             self.deals_synced_to_ms = now_ms
         await self._ensure_symbol_details(session, account_id, {P.as_int(d.get("symbolId")) for d in rows})
 
+    async def _collect_market(self, session: Session, account_id: int) -> None:
+        if self.market is None:
+            return
+        try:
+            await self.market.step(session, account_id, lambda sid: P.as_int((self.full_symbols.get(sid) or {}).get("digits")))
+        except (sqlite3.Error, ValueError, KeyError, TypeError) as exc:     # storage or a malformed bar must not end the session
+            LOGGER.exception("cTrader market data collection failed")
+            self._error(f"market data: {type(exc).__name__}")
+
     async def _update_spots(self, session: Session, account_id: int) -> None:
         want = {P.as_int((x.get("tradeData") or {}).get("symbolId"))
-                for x in [*self.positions_raw.values(), *self.orders_raw.values()]} - {None}
+                for x in [*self.positions_raw.values(), *self.orders_raw.values()]} - {None} | self.market_ids
         add, drop = sorted(want - self.subscribed), sorted(self.subscribed - want)
         if add:
             try:
@@ -389,6 +406,9 @@ class AccountService:
             if ask is not None:
                 q["ask"] = ask
             q["time"] = N.iso_ms(payload.get("timestamp")) or _now_iso()
+        if self.market is not None and sid in self.market_ids:
+            stamp = P.as_int(payload.get("timestamp"))
+            self.market.on_spot(sid, bid, ask, stamp / 1000 if stamp else None)
 
     # ------------------------------------------------------------------ views (thread-safe)
     def _symbols(self) -> dict[int, dict[str, Any]]:
@@ -421,6 +441,13 @@ class AccountService:
             "connected": state == "connected", "health": health, "token": oauth.token_summary(),
             "account_id": self.account_id,
         }
+
+    def market_status(self) -> dict[str, Any]:
+        if self.market is None:
+            return {"collecting": False, "instruments_live": 0, "reason": "market data collection is not started"}
+        with self._lock:
+            connected = self.health["state"] == "connected"
+        return self.market.status(connected)
 
     def snapshot(self, closed_limit: int = 50) -> dict[str, Any]:
         st = self.status()
@@ -475,9 +502,16 @@ class _Refused(RuntimeError):
 SERVICE = AccountService()
 
 
-def start(stop: threading.Event) -> threading.Thread | None:
+def start(stop: threading.Event, aliases: dict[str, Any] | None = None) -> threading.Thread | None:
+    """`aliases` (product symbol -> broker names) turns on market data collection for those instruments."""
     if os.getenv("TRADEDEN_CTRADER_OPENAPI_ENABLED", "1") != "1":
         return None
+    if aliases and SERVICE.market is None:
+        from storage_config import data_directory
+        try:
+            SERVICE.market = MarketCollector(aliases, data_directory() / "ctrader" / "market.sqlite3")
+        except (OSError, sqlite3.Error):
+            LOGGER.exception("cTrader market database unavailable; account link continues without market data")
     return SERVICE.start(stop)
 
 

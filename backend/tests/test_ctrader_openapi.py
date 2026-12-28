@@ -255,6 +255,11 @@ class FakeOpenApi:
                 await ws.send(json.dumps({"payloadType": 2131, "payload": {"ctidTraderAccountId": 111, "symbolId": 41,
                                                                             "bid": 200100000, "ask": 200130000,
                                                                             "timestamp": NOW_MS()}}))
+            elif t == P.GET_TRENDBARS_REQ:
+                seconds = {1: 60, 7: 900, 9: 3600, 10: 14400, 12: 86400}[payload["period"]]
+                end = payload["toTimestamp"] // 1000 // seconds * seconds
+                bar = {"low": 200000000, "deltaOpen": 10000, "deltaHigh": 50000, "deltaClose": 30000, "volume": 7}
+                await reply(2138, {"trendbar": [{**bar, "utcTimestampInMinutes": (end - i * seconds) // 60} for i in (2, 1, 0)]})
             elif t == P.UNSUBSCRIBE_SPOTS_REQ:
                 await reply(2130, {})
             elif t == P.GET_POSITION_UNREALIZED_PNL_REQ:
@@ -290,6 +295,29 @@ class ServiceTests(VaultCase):
         svc = S.AccountService(url_override=fake.url)
         svc.start(self.stop)
         return svc
+
+    def test_market_data_is_collected_persisted_and_survives_a_restart(self):
+        from ctrader_openapi.market import TIMEFRAMES, MarketCollector, MarketStore
+        fake = FakeOpenApi()
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            path = Path(folder) / "market.sqlite3"
+            svc = S.AccountService(url_override=fake.url, market=MarketCollector({"XAUUSD": ["GOLD"], "NAS100": ["USTEC"]}, path))
+            try:
+                svc.start(self.stop)
+                self.assertTrue(wait_for(lambda: svc.market_status()["instruments_live"] == 1
+                                         and len(svc.market.store.coverage()) == len(TIMEFRAMES)), svc.market_status())
+                status = svc.market_status()
+                self.assertEqual(status["instruments_missing"], ["NAS100"])
+                self.assertEqual((status["quotes"]["XAUUSD"]["bid"], status["quotes"]["XAUUSD"]["ask"]), (2001.0, 2001.3))
+                self.assertFalse(set(fake.received) & P.TRADING_REQUESTS)
+            finally:
+                self.stop.set()
+                svc._thread.join(15)
+                fake.stop()
+            rows = MarketStore(path).candles("XAUUSD", "M15")
+            self.assertEqual(len(rows), 2)                                            # the forming bar is never stored
+            self.assertEqual([rows[-1][k] for k in ("open", "high", "low", "close")], [2000.1, 2000.5, 2000.0, 2000.3])
+            self.assertLessEqual(rows[-1]["utc"] + 900, time.time())
 
     def test_live_snapshot_from_broker_and_never_sends_trading_requests(self):
         fake = FakeOpenApi()

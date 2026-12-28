@@ -64,6 +64,17 @@ def independent_results(folder: Path | None = None) -> dict[str, dict[str, Any]]
                       "ci95": s.get("ci95_block"), "profit_factor": s.get("profit_factor"),
                       "verdict": (p5.get("rule_verdicts") or {}).get(k, {}).get("verdict"),
                       "abandon_flag": (p5.get("rule_verdicts") or {}).get(k, {}).get("abandon_flag")}
+    v8 = _latest(folder, "v8-confirm")                     # H-B1: breakout_v2 as live on the sealed 2022-2024 presample
+    if v8 and v8.get("H-B1"):
+        s = v8["H-B1"]["summary"]
+        out["breakout_v2"] = {"source": "H-B1 sealed presample 2022-2024", "trades": s.get("trades"), "expectancy_r": s.get("expectancy_r"),
+                              "ci95": s.get("ci95_block"), "profit_factor": s.get("profit_factor"), "verdict": v8["H-B1"].get("verdict")}
+    orb = _latest(folder, "orb-confirm")                   # H-O1a: orb_v2 on sealed cTrader M15 2016-2021
+    if orb and orb.get("summary"):
+        s = orb["summary"]
+        out["orb_v2"] = {"source": f"{orb.get('hypothesis', 'H-O1a')} cTrader M15 2016-2021", "trades": s.get("trades"),
+                         "expectancy_r": s.get("expectancy_r"), "ci95": s.get("ci95_block"), "profit_factor": s.get("profit_factor"),
+                         "verdict": orb.get("verdict")}
     return out
 
 

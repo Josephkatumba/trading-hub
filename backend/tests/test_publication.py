@@ -172,10 +172,18 @@ class LifecycleTests(Tmp):
     def test_signal_format_and_levels(self):
         s, _ = published(self.root)
         self.assertEqual(s["state"], "ACTIVE")
-        self.assertEqual((s["tp1"], s["tp2"], s["tp3"]), (2010.0, 2030.0, None))
-        self.assertEqual(s["rr"]["tp2"], 3.0)
+        # a single-target strategy is published with exactly its validated exit: no invented TP1, no partials
+        self.assertEqual((s["tp1"], s["tp2"], s["tp3"]), (2030.0, None, None))
+        self.assertEqual((s["rr"]["main"], s["exit_plan"]["fractions"], s["exit_plan"]["breakeven_after_tp1"]), (3.0, [1.0], False))
         msg = signals.signal_message(s)
-        for part in ("Instrument: <b>XAUUSD", "Direction: <b>BUY", "Entry Zone", "Stop Loss", "Take Profit 1", "Take Profit 2",
+        self.assertIn("Take Profit: <b>2030.00</b> (3.0R)", msg)
+        self.assertIn("the stop is not moved", msg)
+        self.assertNotIn("Take Profit 2", msg)
+        two, _ = published(self.root, targets=[2010.0, 2030.0])
+        self.assertEqual((two["tp1"], two["tp2"], two["exit_plan"]["fractions"]), (2010.0, 2030.0, [0.5, 0.5]))
+        msg2 = signals.signal_message(two)
+        self.assertIn("move stop to entry after TP1", msg2)
+        for part in ("Instrument: <b>XAUUSD", "Direction: <b>BUY", "Entry Zone", "Stop Loss", "Take Profit",
                      "Risk-to-Reward", "Timeframe", "Higher Timeframe Bias: Bullish", "Strategy", "Setup checklist", "not a probability", "Strategy evidence",
                      "Reason for Entry", "Invalidation", "Risk warning", "EAT"):
             self.assertIn(part, msg)
@@ -188,7 +196,7 @@ class LifecycleTests(Tmp):
     def test_transitions_are_validated_and_append_only(self):
         s, path = published(self.root)
         with self.assertRaises(signals.TransitionError):
-            signals.transition(s, "TP2_HIT", 2030, "skip", path=path)
+            signals.transition(s, "TP2_HIT", 2030, "skip", path=path)       # a single-target signal has no TP2
         signals.transition(s, "STOP_LOSS_HIT", 1990, "stop", realized_r=-1.0, path=path)
         with self.assertRaises(signals.TransitionError):
             signals.transition(s, "TP1_HIT", 2010, "after close", path=path)
@@ -199,31 +207,45 @@ class LifecycleTests(Tmp):
 
 class TrackingTests(Tmp):
     def test_tp1_then_breakeven_stop_is_not_a_full_win(self):
-        s, path = published(self.root)
+        s, path = published(self.root, targets=[2010.0, 2030.0])
         tracking.advance(s, [bar(0, 2000, 2011, 1999, 2008), bar(15, 2008, 2009, 1999.5, 2000)], path)
         s = signals.load(path)[s["signal_id"]]
         self.assertEqual(s["state"], "STOP_LOSS_HIT")
-        cost_r = 0.3 / 10
+        cost_r = 0.1 / 10          # commission only: the spread is paid through the ask/bid fills
         self.assertAlmostEqual(s["realized_r"], 0.5 * 1.0 - cost_r, places=3)
         rep = performance.report([s])
         self.assertEqual(rep["overall"]["signals"], 1)
         self.assertLess(rep["overall"]["avg_r"], 1.0)
 
     def test_full_target_and_partial_exits(self):
-        s, path = published(self.root)
+        s, path = published(self.root, targets=[2010.0, 2030.0])
         tracking.advance(s, [bar(0, 2000, 2035, 1999, 2031)], path)
         s = signals.load(path)[s["signal_id"]]
         self.assertEqual(s["state"], "TP2_HIT")
         self.assertTrue(s["closed"])
-        self.assertAlmostEqual(s["realized_r"], 0.5 * 1 + 0.5 * 3 - 0.03, places=3)
+        self.assertAlmostEqual(s["realized_r"], 0.5 * 1 + 0.5 * 3 - 0.01, places=3)
+
+    def test_single_target_matches_the_paper_record(self):
+        s, path = published(self.root)
+        tracking.advance(s, [bar(0, 2000, 2011, 1999, 2008)], path)          # 1R: nothing happens, no partial exit
+        self.assertEqual(signals.load(path)[s["signal_id"]]["state"], "ACTIVE")
+        s = signals.load(path)[s["signal_id"]]
+        tracking.advance(s, [bar(15, 2008, 2031, 2005, 2029)], path)
+        s = signals.load(path)[s["signal_id"]]
+        self.assertEqual((s["state"], s["closed"]), ("TP1_HIT", True))
+        # paper record: bank r_multiple (3.0, ask entry / bid exit) minus commission 0.1 / risk 10
+        self.assertAlmostEqual(s["realized_r"], 3.0 - 0.1 / 10, places=4)
+        ev = s["events"][-1]
+        self.assertIn("Take profit hit — signal closed", signals.update_message(s, ev))
+        self.assertNotIn("moves to entry", signals.update_message(s, ev))
 
     def test_stop_and_ambiguity(self):
         s, path = published(self.root)
-        tracking.advance(s, [bar(0, 2000, 2012, 1989, 1995)], path)        # touches TP1 and SL: stop first
+        tracking.advance(s, [bar(0, 2000, 2031, 1989, 1995)], path)        # touches TP and SL: stop first
         s = signals.load(path)[s["signal_id"]]
         self.assertEqual(s["state"], "STOP_LOSS_HIT")
         self.assertTrue(s["events"][-1]["ambiguous"])
-        self.assertAlmostEqual(s["realized_r"], -1.03, places=3)
+        self.assertAlmostEqual(s["realized_r"], -1.01, places=3)
 
     def test_short_exits_at_ask(self):
         s, path = published(self.root, direction="SHORT", stop=2010.0, targets=[1970.0])
@@ -242,11 +264,11 @@ class TrackingTests(Tmp):
         tracking.advance(s, [bar(200, 2003, 2004, 2001, 2002)], path)
         self.assertEqual(signals.load(path)[s["signal_id"]]["state"], "EXPIRED")
         s, path = published(self.root, **c)
-        tracking.advance(s, [bar(0, 2003, 2010, 2001, 2009)], path)     # TP1 2008 reached without entry
+        tracking.advance(s, [bar(0, 2003, 2020, 2001, 2015)], path)     # the target 2019 reached without entry
         self.assertEqual(signals.load(path)[s["signal_id"]]["state"], "CANCELLED")
 
     def test_restart_does_not_reapply_bars(self):
-        s, path = published(self.root)
+        s, path = published(self.root, targets=[2010.0, 2030.0])
         bars = [bar(0, 2000, 2011, 2001, 2008), bar(15, 2008, 2009, 2003, 2005)]
         tracking.advance(s, bars, path)
         again = signals.load(path)[s["signal_id"]]
@@ -258,7 +280,19 @@ class TrackingTests(Tmp):
         tracking.advance(s, [bar(60 * 48, 2004, 2006, 2002, 2005)], path)
         s = signals.load(path)[s["signal_id"]]
         self.assertEqual(s["state"], "EXPIRED")
-        self.assertAlmostEqual(s["realized_r"], 0.5 - 0.03, places=3)
+        self.assertAlmostEqual(s["realized_r"], 0.5 - 0.01, places=3)
+
+    def test_strategy_time_exit_is_used(self):
+        s, path = published(self.root, time_exit_at=(NOW + timedelta(hours=2)).isoformat())
+        self.assertEqual(s["hold_until"], (NOW + timedelta(hours=2)).isoformat())
+        self.assertIn("closes at market", signals.signal_message(s))
+        tracking.advance(s, [bar(90, 2004, 2006, 2002, 2005)], path)        # closes 01:45 after: still open
+        self.assertEqual(signals.load(path)[s["signal_id"]]["state"], "ACTIVE")
+        s = signals.load(path)[s["signal_id"]]
+        tracking.advance(s, [bar(105, 2005, 2007, 2003, 2006)], path)       # bar closing at the time exit
+        s = signals.load(path)[s["signal_id"]]
+        self.assertEqual(s["state"], "EXPIRED")
+        self.assertAlmostEqual(s["realized_r"], 0.6 - 0.01, places=3)
 
 
 class PerformanceTests(unittest.TestCase):
@@ -298,6 +332,16 @@ class StageTests(Tmp):
         r = stages.transition("x", "PRODUCTION", "t", "thin forward stats", HIST_GOOD, fwd, owner_approved=True, path=p, independent=ind)
         self.assertFalse(r["changed"])          # V8 policy: p-value, recent window and thirds are required too
         fwd = {**fwd, "p_one_sided": 0.01, "recent_expectancy_r": 0.1, "thirds_positive": 3}
+        r = stages.check("x", "PRODUCTION", HIST_GOOD, fwd, path=p, independent=ind, governance=True)
+        self.assertFalse(r["allowed"])          # regime robustness is required (2026-12-21)
+        self.assertTrue(any(x.startswith("regime robustness: 0 market regimes") for x in r["failed"]), r["failed"])
+        one = stages.check("x", "PRODUCTION", HIST_GOOD, {**fwd, "regimes_measured": 1, "regimes_negative": []},
+                           path=p, independent=ind, governance=True)
+        self.assertFalse(one["allowed"])        # a single regime is not robustness
+        neg = stages.check("x", "PRODUCTION", HIST_GOOD, {**fwd, "regimes_measured": 3, "regimes_negative": ["RANGING"]},
+                           path=p, independent=ind, governance=True)
+        self.assertFalse(neg["allowed"])
+        fwd = {**fwd, "regimes_measured": 2, "regimes_negative": []}
         r = stages.transition("x", "PRODUCTION", "t", "no approval", HIST_GOOD, fwd, path=p, independent=ind)
         self.assertFalse(r["changed"])
         self.assertIn("approval: owner, or autonomous governance with every requirement above passed", r["failed"])
@@ -373,8 +417,47 @@ class TelegramTests(Tmp):
         log = store.read(telegram_channel.log_file())
         self.assertNotIn(TOKEN, json.dumps(log))
 
+    def test_uncertain_send_is_never_retried(self):
+        fake = FakeTelegram([500])                      # HTTP 5xx: Telegram may have posted it
+        with mock.patch.dict(os.environ, {"TRADEDEN_COMMUNITY_TEST_CHAT_ID": "-100123"}):
+            telegram_channel.enqueue("k", "signal", "x")
+            self.assertEqual(telegram_channel.deliver(fake.factory(), mode="test", sleep=lambda s: None)["unknown"], 1)
+            self.assertEqual(telegram_channel.outbox()["k"]["status"], "unknown")
+            later = datetime.now(timezone.utc).timestamp() + 4000
+            telegram_channel.deliver(fake.factory(), mode="test", now=later, sleep=lambda s: None)
+        self.assertEqual(fake.sent, [])                 # never resent automatically
+
+        def timeout(request):
+            raise httpx.ReadTimeout("read timed out", request=request)
+        with mock.patch.dict(os.environ, {"TRADEDEN_COMMUNITY_TEST_CHAT_ID": "-100123"}):
+            telegram_channel.enqueue("k3", "signal", "z")
+            c = telegram_channel.deliver(lambda: telegram_channel.ChannelClient(TOKEN, transport=httpx.MockTransport(timeout)),
+                                         mode="test", sleep=lambda s: None)
+        self.assertEqual(c["unknown"], 1)
+        self.assertEqual(telegram_channel.outbox()["k3"]["status"], "unknown")
+
+    def test_connection_failure_is_retried(self):
+        calls = []
+
+        def refuse(request):
+            calls.append(1)
+            raise httpx.ConnectError("refused", request=request)
+        with mock.patch.dict(os.environ, {"TRADEDEN_COMMUNITY_TEST_CHAT_ID": "-100123"}):
+            telegram_channel.enqueue("k", "signal", "x")
+            c = telegram_channel.deliver(lambda: telegram_channel.ChannelClient(TOKEN, transport=httpx.MockTransport(refuse)),
+                                         mode="test", sleep=lambda s: None)
+        self.assertEqual((c["retry"], telegram_channel.outbox()["k"]["status"]), (1, "queued"))
+
+    def test_test_mode_messages_carry_the_test_label(self):
+        fake = FakeTelegram()
+        with mock.patch.dict(os.environ, {"TRADEDEN_COMMUNITY_TEST_CHAT_ID": "-100123", "TRADEDEN_COMMUNITY_CHAT_ID": "-100999"}):
+            telegram_channel.enqueue("signal:1", "signal", "<b>hi</b>")
+            telegram_channel.deliver(fake.factory(), mode="test", sleep=lambda s: None)
+        self.assertTrue(fake.sent[0]["text"].startswith(telegram_channel.TEST_LABEL))
+        self.assertEqual(telegram_channel.outbox()["signal:1"]["text"], "<b>hi</b>")    # stored text unchanged
+
     def test_retry_then_success_and_final_failure(self):
-        fake = FakeTelegram([500, 200])
+        fake = FakeTelegram([429, 200])
         with mock.patch.dict(os.environ, {"TRADEDEN_COMMUNITY_TEST_CHAT_ID": "-100123"}):
             telegram_channel.enqueue("k", "signal", "x")
             self.assertEqual(telegram_channel.deliver(fake.factory(), mode="test", sleep=lambda s: None)["retry"], 1)
@@ -446,12 +529,25 @@ class PipelineTests(Tmp):
         with mock.patch.dict(os.environ, {"TRADEDEN_COMMUNITY_MANUAL_APPROVAL": "0"}):
             res = p.consider([cand()], NOW)
         sid = res[0]["signal_id"]
-        bars = lambda sym, tf, a, b: [{"utc": (NOW + timedelta(minutes=0)).timestamp(), "open": 2000, "high": 2011, "low": 1999, "close": 2009, "spread": 0}]
+        bars = lambda sym, tf, a, b: [{"utc": (NOW + timedelta(minutes=0)).timestamp(), "open": 2000, "high": 2031, "low": 1999, "close": 2029, "spread": 0}]
         p.track(bars, NOW + timedelta(hours=1))
         box = telegram_channel.outbox(p.outbox_path)
         updates = [r for r in box.values() if r["kind"] == "update"]
         self.assertEqual(len(updates), 1)
         self.assertIn(f"Original signal: {sid}", updates[0]["text"])
+
+    def test_replayed_candidate_is_not_decided_or_published_twice(self):
+        p = self._pipe()
+        stages._record("s_a", "PRODUCTION", "t", "x", None, p.stage_path)
+        with mock.patch.dict(os.environ, {"TRADEDEN_COMMUNITY_MANUAL_APPROVAL": "0"}):
+            first = p.consider([cand(), cand()], NOW)                     # same id twice in one batch
+            self.assertEqual([r["outcome"] for r in first], ["published"])
+            # restart: a fresh pipeline re-reads part of the bank log (cursor saved after the decision)
+            again = Pipeline(hist={"s_a": HIST_GOOD}, root=self.root).consider([cand()], NOW + timedelta(minutes=5))
+        self.assertEqual(again, [])
+        self.assertEqual(len(p.signals()), 1)
+        self.assertEqual(len([k for k in telegram_channel.outbox(p.outbox_path) if k.startswith("signal:")]), 1)
+        self.assertEqual(len(store.read(self.root / "decisions.jsonl")), 1)
 
     def test_daily_summary_reports_no_signals(self):
         key, text = self._pipe().summary_message("daily", NOW)
@@ -461,8 +557,9 @@ class PipelineTests(Tmp):
     def test_bank_adapter(self):
         c = candidate_from_bank({"signal_id": "b1", "strategy_key": "k", "symbol": "XAUUSD", "direction": "LONG", "timeframe": "H1",
                                  "entry": 1.0, "stop_loss": 0.9, "take_profit": 1.2, "executable": False,
+                                 "time_exit_at": "2026-12-10T12:00:00+00:00",
                                  "quality": {"features": {"htf_h4": "with"}, "expected_r": 0.1}})
-        self.assertEqual(c["targets"], [1.2])
+        self.assertEqual((c["targets"], c["time_exit_at"]), ([1.2], "2026-12-10T12:00:00+00:00"))
         self.assertTrue(any("quote" in v for v in scoring.score(c, at=NOW)["vetoes"]))
 
 

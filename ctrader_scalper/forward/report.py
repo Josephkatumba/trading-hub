@@ -23,7 +23,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from engine.market import INSTRUMENTS, broker_to_utc
+from engine.market import INSTRUMENTS, broker_to_utc, connect_mt5
 from engine.simulator import M1Path, TradeParams, simulate_exit
 from engine.strategy import generate_candidates
 
@@ -91,7 +91,7 @@ def refresh_mt5_m1(days: int = 10) -> pd.DataFrame | None:
         import MetaTrader5 as mt5
     except ImportError:
         return None
-    if not mt5.initialize():
+    if connect_mt5(mt5):
         return None
     mt5.symbol_select(SYMBOL, True)
     rates = mt5.copy_rates_from_pos(SYMBOL, mt5.TIMEFRAME_M1, 0, min(99_999, days * 1440))

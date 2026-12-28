@@ -23,6 +23,7 @@ from strategy_bank import telegram as bank_telegram
 LOGGER = logging.getLogger("trading_hub.strategy_bank")
 ENABLED_ENV = "TRADEDEN_STRATEGY_BANK_ENABLED"
 POLL_SECONDS = 20.0
+HISTORY_WAIT_SECONDS = 120.0      # how long after a bar closes to wait for a symbol's bars to synchronise
 OUTCOME_SECONDS = 300.0
 # H4/D1 windows are long enough for EMA200 (H4) and EMA50 (D1) to converge to their full-history values,
 # so the live quality features match the historical research (signal_quality/features.py).
@@ -53,17 +54,38 @@ def closed_bars(mt5: Any, broker: str, timeframe: str, count: int, basis: str, p
     return bars
 
 
+def history_state(mt5: Any, broker: str, bar: float, basis: str) -> str:
+    """READY once the terminal has opened the M15 bar that starts at `bar`; LAGGING while any series ends
+    before the latest tick (still synchronising, newest bar half-built); else NO_TICK (no trade yet)."""
+    from mt5_terminal import history_lag
+    tick = mt5.symbol_info_tick(broker)
+    if tick is None:
+        return "NO_TICK"
+    raw = float(tick.time_msc) / 1000 if getattr(tick, "time_msc", 0) else float(tick.time)
+    newest = {}
+    for tf in COUNTS:
+        rates = mt5.copy_rates_from_pos(broker, getattr(mt5, f"TIMEFRAME_{tf}"), 0, 1)
+        if rates is None or not len(rates):
+            return "LAGGING"
+        newest[tf] = [{"time": float(rates[-1]["time"])}]
+    if history_lag(newest, raw, {"M15": 900, "H1": 3600, "H4": 14400, "D1": 86400}):
+        return "LAGGING"
+    stamp = normalize_mt5_epoch(newest["M15"][0]["time"], basis)
+    opened = datetime.fromisoformat(stamp["normalized_utc"]).timestamp() if stamp.get("normalization_status") == "VERIFIED" else 0
+    return "READY" if opened >= bar else "NO_TICK"
+
+
 def scan_symbol(mt5: Any, bank: engine.Bank, symbol: str, broker: str, basis: str, now: float) -> list[dict[str, Any]]:
     info, tick = mt5.symbol_info(broker), mt5.symbol_info_tick(broker)
     if info is None or tick is None:
         return []
+    raw = float(tick.time_msc) / 1000 if getattr(tick, "time_msc", 0) else float(tick.time)
     frames = {}
     for tf, count in COUNTS.items():
         bars = closed_bars(mt5, broker, tf, count, basis, float(info.point))
         if not bars:
             return []
         frames[tf] = bars
-    raw = float(tick.time_msc) / 1000 if getattr(tick, "time_msc", 0) else float(tick.time)
     stamp = normalize_mt5_epoch(raw, basis)
     age = (now - datetime.fromisoformat(stamp["normalized_utc"]).timestamp()) if stamp.get("normalization_status") == "VERIFIED" else None
     quote = {"bid": float(tick.bid), "ask": float(tick.ask), "tick_age_seconds": age,
@@ -119,6 +141,8 @@ def run(stop: threading.Event, mt5: Any, ensure: Callable[[], tuple[bool, str | 
             _STATUS["last_error"] = f"bank Telegram not started: {exc}"
     _STATUS["running"] = True
     last_bar = last_outcomes = 0.0
+    scanned: set[str] = set()                  # symbols already scanned for the current bar
+    scanned_bar = 0.0
     try:
         while not stop.is_set():
             try:
@@ -127,11 +151,26 @@ def run(stop: threading.Event, mt5: Any, ensure: Callable[[], tuple[bool, str | 
                 if bar > last_bar and now - bar >= 5:          # a new M15 bar closed (5 s settling time)
                     ok, error = ensure()
                     if ok:
+                        if bar != scanned_bar:
+                            scanned, scanned_bar = set(), bar
+                        waited, lagging, waiting = now - bar >= HISTORY_WAIT_SECONDS, [], False
                         for symbol in watchlist:
-                            broker = broker_of(symbol)
-                            if broker:
-                                _STATUS["signals_this_session"] += len(scan_symbol(mt5, bank, symbol, broker, basis, now))
-                        last_bar = bar
+                            broker = None if symbol in scanned else broker_of(symbol)
+                            if not broker:
+                                continue
+                            state = history_state(mt5, broker, bar, basis)
+                            if state != "READY" and not waited:
+                                waiting = True
+                                continue
+                            scanned.add(symbol)
+                            if state == "LAGGING":
+                                lagging.append(symbol)      # its newest bar is half-built: never decide on it
+                                continue
+                            _STATUS["signals_this_session"] += len(scan_symbol(mt5, bank, symbol, broker, basis, time.time()))
+                        if lagging:
+                            LOGGER.warning("Strategy bank skipped %s: MT5 history still synchronising", ", ".join(lagging))
+                        if not waiting:
+                            last_bar = bar
                         _STATUS.update(last_scan_at=datetime.now(timezone.utc).isoformat(), last_error=None)
                     else:
                         _STATUS["last_error"] = f"MT5 unavailable: {error}"

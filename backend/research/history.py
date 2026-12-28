@@ -112,8 +112,10 @@ def refresh(symbols: dict[str, str], start: datetime, end: datetime | None = Non
     """Download and cache every timeframe for {symbol: broker_symbol}; returns a manifest."""
     import MetaTrader5 as mt5
     end = end or datetime.now(timezone.utc)
-    if not mt5.initialize():
-        raise RuntimeError(f"MT5 initialize failed: {mt5.last_error()}")
+    import mt5_terminal
+    connected, error = mt5_terminal.initialize(mt5)
+    if not connected:
+        raise RuntimeError(f"MT5 initialize failed: {error}")
     manifest: dict[str, Any] = {"basis": basis(), "start": start.isoformat(), "end": end.isoformat(), "symbols": {}}
     try:
         for symbol, broker in symbols.items():
