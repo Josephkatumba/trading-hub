@@ -1,0 +1,73 @@
+{
+ "id": "QX-VOL-2",
+ "title": "GARCH(1,1) against EWMA and rolling variance",
+ "family": "quant volatility",
+ "lab": "volatility",
+ "model": "garch11",
+ "kind": "garch_variance",
+ "question": "Does estimating mean reversion and shock reaction with GARCH(1,1) beat the parameter-free EWMA?",
+ "concepts": [
+  "volatility"
+ ],
+ "mechanism": "Volatility reverts to a long-run level, which EWMA ignores; GARCH models it at the cost of estimation error.",
+ "instruments": [
+  "XAUUSD",
+  "BTCUSD",
+  "ETHUSD",
+  "EURUSD",
+  "GBPUSD",
+  "GBPJPY",
+  "USDJPY",
+  "NAS100",
+  "US500",
+  "GER40",
+  "USDCHF",
+  "USDCAD",
+  "AUDUSD",
+  "NZDUSD",
+  "XAGUSD",
+  "EURJPY"
+ ],
+ "rules": {
+  "horizon": "one day ahead",
+  "information": "forecast for day t uses closes up to day t-1",
+  "estimation": "re-estimated at each fold on purged training days only",
+  "costs": "Not applicable: this scores a forecast, no position is taken."
+ },
+ "data": {
+  "development": "platform quarterly folds 2024-10-15 -> 2026-04-01 on the D1/M15 cache; parameters from all days ending 5 days before each fold",
+  "replication": "2026-04-01 -> 2026-10-12, previously viewed by earlier programmes: a consistency check, not independent evidence",
+  "forward": "days after registration"
+ },
+ "folds": "platform",
+ "source": "cache",
+ "settings": {
+  "lambda": 0.94,
+  "window": 21,
+  "proxy": "rv15",
+  "robust_proxies": [
+   "r2",
+   "parkinson"
+  ]
+ },
+ "loss": "QLIKE of the variance forecast against 15-minute realised variance",
+ "baselines": [
+  "rolling",
+  "ewma"
+ ],
+ "baseline_note": "rolling = mean squared return of the last 21 days; ewma = λ 0.94",
+ "comparator": "rolling, ewma",
+ "pass_criteria": [
+  ">= 250 out-of-sample development days per instrument, otherwise INCONCLUSIVE",
+  "one-sided Diebold-Mariano test (HAC, small-sample corrected) against every baseline; the largest p-value, Holm-corrected across all listed instruments, < 0.05, otherwise REJECTED",
+  "better than every baseline in >= 2/3 of walk-forward folds",
+  "better than every baseline in every robustness variant",
+  "better than every baseline in the later replication period",
+  "VALIDATED only after a separate test on >= 60 days dated after registration"
+ ],
+ "max_configs": 1,
+ "holm_family": "QX-VOL-2",
+ "novelty": "Prior work: research/v8_volatility.py measured rank correlation of 24-hour ranges (descriptive, no model, no baseline, no test). First GARCH model in the platform.",
+ "author": "Claude (session for J. Katumba)",
+ "created": "2026-12-28"
+}

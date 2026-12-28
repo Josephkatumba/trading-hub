@@ -1,0 +1,62 @@
+{
+ "id": "QX-VOL-3",
+ "title": "GARCH(1,1) over two decades of daily history",
+ "family": "quant volatility",
+ "lab": "volatility",
+ "model": "garch11",
+ "kind": "garch_variance",
+ "question": "With long training samples, does GARCH(1,1) beat EWMA and rolling variance on gold and the FX majors?",
+ "concepts": [
+  "volatility"
+ ],
+ "mechanism": "Two years of data estimate GARCH poorly. A long sample separates model failure from estimation noise.",
+ "instruments": [
+  "XAUUSD",
+  "EURUSD",
+  "GBPUSD",
+  "USDJPY",
+  "USDCHF"
+ ],
+ "rules": {
+  "horizon": "one day ahead",
+  "information": "forecast for day t uses closes up to day t-1",
+  "estimation": "re-estimated at each fold on purged training days only",
+  "costs": "Not applicable: this scores a forecast, no position is taken."
+ },
+ "data": {
+  "development": "yearly folds 2005 -> 2020 on daily bars from 2000 (V3 cache), expanding training window",
+  "replication": "2021 -> 2026-11, yearly folds",
+  "note": "non-directional use of daily bars. Not the sealed cTrader M15 set and not any sealed presample",
+  "forward": "days after registration"
+ },
+ "folds": "long",
+ "source": "long",
+ "settings": {
+  "lambda": 0.94,
+  "window": 21,
+  "proxy": "r2",
+  "robust_proxies": [
+   "parkinson"
+  ]
+ },
+ "loss": "QLIKE of the variance forecast against the squared daily return",
+ "baselines": [
+  "rolling",
+  "ewma"
+ ],
+ "baseline_note": "same baselines as QX-VOL-2",
+ "comparator": "rolling, ewma",
+ "pass_criteria": [
+  ">= 250 out-of-sample development days per instrument, otherwise INCONCLUSIVE",
+  "one-sided Diebold-Mariano test (HAC, small-sample corrected) against every baseline; the largest p-value, Holm-corrected across all listed instruments, < 0.05, otherwise REJECTED",
+  "better than every baseline in >= 2/3 of walk-forward folds",
+  "better than every baseline in every robustness variant",
+  "better than every baseline in the later replication period",
+  "VALIDATED only after a separate test on >= 60 days dated after registration"
+ ],
+ "max_configs": 1,
+ "holm_family": "QX-VOL-3",
+ "novelty": "Prior work: research/v8_volatility.py measured rank correlation of 24-hour ranges (descriptive, no model, no baseline, no test). QX-VOL-2 uses about two years; this uses 2000 to 2026. Intraday variance is unavailable for the span, so the noisier squared return is the target.",
+ "author": "Claude (session for J. Katumba)",
+ "created": "2026-12-28"
+}

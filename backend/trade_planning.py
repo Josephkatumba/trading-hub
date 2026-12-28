@@ -19,10 +19,12 @@ def apply_plan(market, bars=None):
     if market.get("direction") not in ("LONG", "SHORT"):
         return market
     strategy = market.get("strategy_id")
-    if strategy not in {"trendline_v5", "support_resistance", "smc", "trend_momentum"}:
+    # support_resistance_v3 is the SHADOW sr-levels-v3 (v2's plan, filtered confirmations): planned exactly like v2.
+    if strategy not in {"trendline_v5", "support_resistance", "support_resistance_v3", "smc", "trend_momentum"}:
         return market  # Preserve retired versions and their historical golden contracts.
     basis = {"trendline_v5": "H1 swing target / M15 structural invalidation",
              "support_resistance": "Next S/R zone edge / rejection zone invalidation",
+             "support_resistance_v3": "Next S/R zone edge / rejection zone invalidation",
              "smc": "H1 liquidity swing / order-block origin invalidation",
              "trend_momentum": "Measured impulse capped at intervening H1 swing / pullback invalidation"}.get(strategy)
     # Preserve every strategy's closed-bar plan as evidence; only executable/display plans change.

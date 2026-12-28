@@ -332,8 +332,10 @@ def backfill(limit: int | None = None, engine_url: str | None = None) -> dict[st
     import MetaTrader5 as mt5
     from collections import Counter
     from observations import confirmation_events, snapshots_by_observation_id
-    if not mt5.initialize():
-        raise SystemExit(f"MT5 initialize failed: {mt5.last_error()}")
+    import mt5_terminal
+    connected, error = mt5_terminal.initialize(mt5)
+    if not connected:
+        raise SystemExit(f"MT5 initialize failed: {error}")
     try:
         fetch = mt5_fetch(mt5, lambda: (True, None), os.getenv("TRADING_HUB_MT5_SOURCE_TIMEZONE"))
         confirmations = confirmation_events()[:limit] if limit else confirmation_events()

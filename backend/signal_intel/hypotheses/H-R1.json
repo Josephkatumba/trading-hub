@@ -1,0 +1,39 @@
+{
+ "id": "H-R1",
+ "title": "Breakout rules pay only in their design regime",
+ "family": "A volatility / regime",
+ "concepts": ["breakout", "volatility", "regime"],
+ "keywords": "volatility compression expansion breakout regime gating squeeze",
+ "instruments": ["EURUSD", "GBPUSD", "USDJPY", "USDCHF"],
+ "mechanism": "After volatility compression, resting orders cluster just outside the range; when the range breaks, stops and breakout orders are triggered together and new information is priced over several bars. A breakout taken in a regime it was designed for (compression released, or a volatility expansion) should therefore beat the same breakout taken in a quiet or ranging market, where breaks are mostly noise that mean-reverts.",
+ "rules": {
+  "signals": "strategy_bank.rules breakout, donchian, atr_breakout, inside_bar_breakout, unchanged, on CLOSED H1 bars",
+  "gate": "take a signal only if market_regime.label_array (H1, with H4 context resampled from H1) at the signal bar is in market_regime.SUITABILITY[family_of(rule)] as already written in the code (Breakouts: COMPRESSION, BREAKOUT; Volatility Expansion: COMPRESSION, BREAKOUT, HIGH_VOLATILITY; Price Action: RANGING, REVERSAL). The map and the classifier thresholds are used unchanged; nothing is fitted.",
+  "entry": "open of the next H1 bar; a LONG pays the effective spread",
+  "stop_target": "each rule's own stop and target (Decision.stop / stop_atr / target / target_r, as the bank computes them)",
+  "exit": "first barrier on H1 bars, same conventions as H-G1 (both-touched bar = stop, gap fills at open, 120-bar time exit)",
+  "position": "one position per rule and symbol",
+  "invalidation": "Strategy Bank gates: stop 0.2-5 ATR from entry, effective spread <= 25% of risk",
+  "costs": "effective spread = max(recorded spread, the median live quoted spread of the symbol from signal_intel.costs.live_spread_floors); commission per research/simulate.COMMISSION_PRICE; stop slippage 0.5 x spread; financing per current swap spec; stress at 2x"
+ },
+ "data": {
+  "independent": "EURUSD, GBPUSD, USDJPY, USDCHF H1 2011-01-01 -> 2024-08-31 from backend/data/research/v3/bars (warm-up from 2010-10). Until now these files were used only as a dollar-index input for gold (V3); no price rule has been traded on them, and the bank/V6/EDv1 FX tests used 2024-08 onwards only.",
+  "subperiods": "2011-2015, 2016-2020, 2021-2024-08",
+  "forward": "live Strategy Bank signals of the four rules on all symbols after 2026-10-19, which already carry the regime tag recorded at confirmation"
+ },
+ "comparator": "the same rule on the same symbols and period without the gate (ungated)",
+ "pass_criteria": [
+  "for each of the 4 rules (4 tests in the phase-3 family): gated minus ungated expectancy > 0 with a one-sided weekly-block-bootstrap p, Holm-adjusted across the family of 5, < 0.05",
+  "gated net expectancy > 0, also at 2x costs",
+  "the gated-minus-ungated difference has the same sign in at least 3 of 4 pairs and in at least 2 of 3 subperiods",
+  "at least 100 gated trades per rule",
+  "PROMISING if all hold for a rule; VALIDATED only after >= 60 forward gated trades after 2026-10-19 with a lower bound > 0 after commission. A rule that passes the difference test but stays negative after costs is reported as 'a useful filter, not an edge'"
+ ],
+ "max_configs": 4,
+ "holm_family": "phase3-2026-12",
+ "family_size": 5,
+ "novelty": "Regime gating has never been tested as a pre-registered rule: V7 only described performance by regime (2024-2026, already viewed) and V3 C1 fitted regime cut-offs on gold only. This test uses the existing design-intent map without fitting, on 13.7 years of FX H1 that no price rule has touched. EDv1 tested compression breakouts (london_compression_breakout, volatility_expansion) only on six non-FX instruments in 2024-2026.",
+ "next_if_rejected": "Record that regime labels do not separate breakout outcomes on FX; drop regime gating from the Signal Intelligence plan (component 1) unless forward data says otherwise.",
+ "author": "Claude (session for J. Katumba)",
+ "created": "2026-12-03"
+}

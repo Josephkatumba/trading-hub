@@ -1,0 +1,51 @@
+{
+ "id": "H-M1",
+ "title": "Bollinger reversion (paper-testing strategy) holds on unused H1 history",
+ "family": "B mean reversion",
+ "concepts": [
+  "mean reversion",
+  "bollinger",
+  "range"
+ ],
+ "keywords": "bollinger band mean reversion quiet regime fade re-entry",
+ "instruments": [
+  "EURUSD",
+  "GBPUSD",
+  "USDJPY",
+  "USDCHF",
+  "XAUUSD"
+ ],
+ "mechanism": "In a flat market (EMA50 barely moving) an hourly close outside a 2.5-sigma band that is immediately followed by a close back inside reflects a liquidity overshoot by impatient flow; with no trend to carry it, price should revert to the 20-bar mean more often than random entries with the same geometry.",
+ "rules": {
+  "signal": "strategy_bank.rules.bollinger_reversion, unchanged (z = 2.5, 20-bar mean/sd of closes, |EMA50 - EMA50[10 bars ago]| <= 0.3 ATR). CLOSED H1 bars only.",
+  "entry": "open of the next H1 bar; a LONG pays the effective spread",
+  "stop": "the rule's stop: 1 ATR beyond the extreme of the two candles",
+  "target": "the rule's target: the 20-bar mean",
+  "exit": "signal_intel.h1sim conventions: first barrier on H1 high/low, SHORT exits at the ask, a bar opening beyond a level fills at its open, a bar touching both levels is a STOP, time exit at the 120th bar",
+  "position": "one open position per symbol",
+  "invalidation": "Strategy Bank gates (gates='bank'): spread <= 25% of risk, stop 0.2-5 ATR, executable reward/risk >= the rule's min_rr 0.5, entry drift <= 0.5 ATR",
+  "costs": "effective spread = max(recorded spread, live spread floor per symbol from signal_intel.costs.live_spread_floors; gold 2.5 bp); stop slippage 0.5 x spread; commission per research/simulate.COMMISSION_PRICE; financing per night; stress run at 2x all costs"
+ },
+ "data": {
+  "independent": "EURUSD, GBPUSD, USDJPY, USDCHF H1 2011-01-01 -> 2024-08-31 and XAUUSD H1 2021-01-01 -> 2024-08-31 from backend/data/research/v3/bars (warm-up 2010-10 / 2020-06). Disclosure: these spans were used by H-R1 (FX breakout rules, regime gating) and H-G1 (gold MACD momentum), both REJECTED; no mean-reversion rule has been traded on them. The rule's baseline results (2024-10 onwards) were seen; nothing here is chosen from this span.",
+  "subperiods": "FX 2011-2015, 2016-2020, 2021-2024-08",
+  "forward": "live Strategy Bank bollinger_reversion signals after 2026-10-19 and the publication paper record",
+  "excluded": "2024-09 onwards (baseline, holdout and live record)"
+ },
+ "comparator": "random portfolios (h1sim.random_comparator, 1,000 draws): per calendar month the same LONG/SHORT counts, entries at random bar opens, stop = the median stop distance of the rule's trades in ATR, target = the median planned reward/risk of the rule's trades (computed on the run, recorded), same costs",
+ "pass_criteria": [
+  "pooled net expectancy > 0 with a one-sided weekly-block-bootstrap p, Holm-adjusted across family phase4-2026-12 (2 tests), < 0.05",
+  "pooled net expectancy > 0 at 2x all costs",
+  "expectancy above the 95th percentile of the random comparator",
+  "FX expectancy > 0 in at least 2 of 3 subperiods, and XAUUSD 2021-2024 expectancy > 0 (reported per instrument as well)",
+  "at least 100 trades",
+  "PROMISING if all hold; a candidate for VALIDATION only after >= 30 forward paper signals with expectancy > 0; production needs the publication.stages PRODUCTION gate"
+ ],
+ "max_configs": 1,
+ "holm_family": "phase4-2026-12",
+ "family_size": 2,
+ "novelty": "First test of the bank's bollinger_reversion rule outside the 2024-10..2026-10 baseline in which it was evaluated (all periods +0.032R, n 774, test +0.077R, CI includes 0) and in which it was assigned PAPER_TESTING on 2026-12-11. No reversion rule has been traded on these spans; no parameter is chosen.",
+ "next_if_rejected": "Return bollinger_reversion to EXPERIMENTAL (owner decision via publication.cli); do not test variants of the rule on these spans.",
+ "author": "Claude (session for J. Katumba)",
+ "created": "2026-12-11"
+}

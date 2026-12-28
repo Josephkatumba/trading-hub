@@ -1,0 +1,56 @@
+{
+ "id": "H-B2",
+ "title": "breakout_v2 entries held 72 hours (trend persistence) beat random on the sealed presample",
+ "family": "A compression breakout",
+ "concepts": [
+  "breakout",
+  "volatility compression",
+  "trend"
+ ],
+ "keywords": "breakout_v2 time exit 72 hours trend persistence hold presample",
+ "instruments": [
+  "NAS100",
+  "US500",
+  "GER40",
+  "BTCUSD",
+  "ETHUSD",
+  "GBPJPY",
+  "EURJPY",
+  "XAGUSD"
+ ],
+ "mechanism": "If a squeeze breakout starts a new volatility regime in the trend direction, the move persists for days; the 2R target cuts winners short. The exploratory spans showed a 72-bar time exit at +0.63R vs +0.19R for the 2R target.",
+ "rules": {
+  "signal": "strategy_bank.upgrades.breakout_v2, unchanged (bank-upgrades-v1)",
+  "entry": "next H1 open",
+  "stop": "rule's own (range midpoint or 1.5 ATR, >= 0.8 ATR)",
+  "target": "none",
+  "exit": "the rule's stop, otherwise the close of the 72nd H1 bar after entry (signal_intel.h1sim conventions for stops)",
+  "position": "one per symbol",
+  "invalidation": "Strategy Bank gates",
+  "costs": "effective spread = max(recorded spread, live floor; gold/silver 2.5 bp); stop slippage 0.5 x spread; commission per research/simulate.COMMISSION_PRICE; financing; stress at 2x"
+ },
+ "data": {
+  "independent": "the sealed presample (2022-01-01 -> 2024-08-13) fetched in the data-refresh window, groups indices (NAS100, US500, GER40), crypto (BTCUSD, ETHUSD), fx_crosses (GBPJPY, EURJPY) and metals (XAGUSD only; XAUUSD 2022-2024 was used by H-M4). H1 bars, H4/D1 resampled from H1. Opened ONLY through signal_intel.sealed.open_bars by this family.",
+  "sealed": [
+   "presample-2022-01_2024-08"
+  ],
+  "forward": "live Strategy Bank breakout_v2 signals after 2026-10-19 07:00 UTC (reported, not pooled)",
+  "excluded": "every span already used for breakout_v2: FX majors H1 2011-2024-08 and XAUUSD 2021-2024-08 (H-M4), the 2024-10..2026-10 baseline"
+ },
+ "comparator": "random entries with the same monthly LONG/SHORT mix, same median stop distance and the same 72-bar time exit (1,000 draws)",
+ "power": "exploratory sd ~1.5R: 80% power for +0.20R needs ~350 trades; the presample is expected to give ~80-120. A null result is therefore weak evidence against; only a large effect can pass.",
+ "pass_criteria": [
+  "net expectancy > 0, one-sided weekly-block-bootstrap p, Holm across family v8-confirm-2026-12 (2 tests), < 0.05",
+  "expectancy > 0 at 2x costs",
+  "expectancy above the random comparator's 95th percentile",
+  "positive in >= 2 of the 3 calendar years 2022, 2023, 2024 (Jan-Aug)",
+  ">= 100 trades, otherwise INCONCLUSIVE"
+ ],
+ "max_configs": 1,
+ "holm_family": "v8-confirm-2026-12",
+ "family_size": 2,
+ "novelty": "The 72-bar exit was found in EXPLORATORY V8 analysis of spent spans (one of 8 exit variants examined, so selection bias is likely); this is its only confirmatory test.",
+ "next_if_rejected": "Record that time-based exits do not rescue breakout_v2; do not test other exits on the presample.",
+ "author": "Claude (session for J. Katumba)",
+ "created": "2026-12-11"
+}

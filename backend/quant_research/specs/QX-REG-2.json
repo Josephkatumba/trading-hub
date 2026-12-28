@@ -1,0 +1,70 @@
+{
+ "id": "QX-REG-2",
+ "title": "Markov transitions between daily volatility states",
+ "family": "quant regime",
+ "lab": "regime",
+ "model": "markov",
+ "kind": "markov_range",
+ "question": "Does today's volatility state (low, normal, high range) help predict tomorrow's state?",
+ "concepts": [
+  "regime",
+  "volatility"
+ ],
+ "mechanism": "Volatility clustering implies a transition matrix with a heavy diagonal.",
+ "instruments": [
+  "XAUUSD",
+  "BTCUSD",
+  "ETHUSD",
+  "EURUSD",
+  "GBPUSD",
+  "GBPJPY",
+  "USDJPY",
+  "NAS100",
+  "US500",
+  "GER40",
+  "USDCHF",
+  "USDCAD",
+  "AUDUSD",
+  "NZDUSD",
+  "XAGUSD",
+  "EURJPY"
+ ],
+ "rules": {
+  "horizon": "one day ahead",
+  "information": "forecast for day t uses closes up to day t-1",
+  "estimation": "re-estimated at each fold on purged training days only",
+  "costs": "Not applicable: this scores a forecast, no position is taken."
+ },
+ "data": {
+  "development": "platform quarterly folds 2024-10-15 -> 2026-04-01 on the D1/M15 cache; parameters from all days ending 5 days before each fold",
+  "replication": "2026-04-01 -> 2026-10-12, previously viewed by earlier programmes: a consistency check, not independent evidence",
+  "forward": "days after registration"
+ },
+ "folds": "platform",
+ "source": "cache",
+ "settings": {
+  "states": 3,
+  "robust_states": [
+   2
+  ]
+ },
+ "loss": "Negative log probability of the state that occurred",
+ "baselines": [
+  "frequencies"
+ ],
+ "baseline_note": "frequencies = how often each state occurred in training, ignoring today",
+ "comparator": "frequencies",
+ "pass_criteria": [
+  ">= 250 out-of-sample development days per instrument, otherwise INCONCLUSIVE",
+  "one-sided Diebold-Mariano test (HAC, small-sample corrected) against every baseline; the largest p-value, Holm-corrected across all listed instruments, < 0.05, otherwise REJECTED",
+  "better than every baseline in >= 2/3 of walk-forward folds",
+  "better than every baseline in every robustness variant",
+  "better than every baseline in the later replication period",
+  "VALIDATED only after a separate test on >= 60 days dated after registration"
+ ],
+ "max_configs": 1,
+ "holm_family": "QX-REG-2",
+ "novelty": "V3 reported regime persistence for gold only and without a forecast test. States here use one day each, so overlapping windows cannot create persistence.",
+ "author": "Claude (session for J. Katumba)",
+ "created": "2026-12-28"
+}

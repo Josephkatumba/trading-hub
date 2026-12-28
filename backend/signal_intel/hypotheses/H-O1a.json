@@ -1,0 +1,55 @@
+{
+ "id": "H-O1a",
+ "title": "orb_v2 holds on independent pre-2022 M15 index history",
+ "family": "Index opening-range breakout",
+ "concepts": [
+  "opening range",
+  "breakout",
+  "intraday trend",
+  "session"
+ ],
+ "keywords": "orb_v2 opening range breakout index m15 session h1 trend nas100 us500 ger40 independent pre-2022",
+ "instruments": [
+  "NAS100",
+  "US500",
+  "GER40"
+ ],
+ "mechanism": "The first 30 minutes of the cash session set the day's initial balance; when that range is of normal width (0.5-2.0 H1 ATR) and is broken in the direction of the prevailing H1 trend (EMA20 vs EMA50), order flow from the open continues in that direction for the rest of the session.",
+ "rules": {
+  "signal": "strategy_bank.upgrades.orb_v2, unchanged (bank-upgrades-v1): first M15 close beyond the opening 30-minute range of the cash session (NY 09:30 for NAS100/US500, Frankfurt 09:00 for GER40) within two hours, range 0.5-2.0 H1 ATR, H1 EMA20 vs EMA50 agrees",
+  "entry": "next M15 open",
+  "stop": "opening-range midpoint (rule's own)",
+  "target": "2R",
+  "exit": "session close (rule's max_bars), Strategy Bank resolution conventions; a bar touching stop and target counts as a stop",
+  "position": "one per symbol per session",
+  "invalidation": "Strategy Bank gates (spread <= 25% of risk, entry drift <= 0.5 ATR, stop 0.2-5 ATR, min R:R of the spec)",
+  "costs": "effective spread = max(recorded spread, live spread floor); stop slippage 0.5 x spread; commission per research/simulate.COMMISSION_PRICE; stress at 2x"
+ },
+ "data": {
+  "independent": "M15 and H1 bars of NAS100, US500 and GER40 from the earliest broker history available (target 2016-01-01, minimum 2019-01-01) to 2021-12-31, fetched from the cTrader Open API (trendbars, read-only) or the IC Markets MT5 terminal. Never used by any TradeDen test: the orb_v2 baseline used 2024-10..2026-10; the 2022-01..2024-08 index presample was spent by family v8-confirm-2026-12 (H-B1/H-B2, H1 only) and is excluded. Bars at or after 2022-01-01 are dropped before the run. Data are fetched, structure-audited (counts, gaps, duplicates, OHLC validity only) and sealed before the single run.",
+  "forward": "orb_v2 paper record after 2026-11-27 (reported, not pooled)",
+  "excluded": "2022-01-01 onwards (presample spent; baseline 2024-10..2026-10; live forward)",
+  "sealed": [
+   "ctrader-pre2022-m15"
+  ]
+ },
+ "comparator": "random entries at the same session minutes with the same LONG/SHORT mix per month, the median stop distance and the 2R/session-close exit (1,000 draws)",
+ "power": "baseline sd about 1.3R and about 260 trades a year across the three indices. Three years (2019-2021) give about 780 trades: 80% power only for an effect of about +0.13R. Six years (2016-2021) give about 1,560 trades: 80% power for about +0.09R. The baseline estimate is +0.05R, so a true effect of that size will most likely be INCONCLUSIVE or REJECTED here. Only an effect clearly larger than the baseline can pass.",
+ "pass_criteria": [
+  "net expectancy > 0, one-sided weekly-block-bootstrap p < 0.05 (single test, family size 1)",
+  "expectancy > 0 at 2x costs",
+  "expectancy above the random comparator's 95th percentile",
+  "positive in >= 2 of 3 equal chronological thirds",
+  "positive on >= 2 of the 3 indices",
+  ">= 300 trades, otherwise INCONCLUSIVE"
+ ],
+ "max_configs": 1,
+ "holm_family": "orb-confirm-2026-12",
+ "family_size": 1,
+ "novelty": "orb_v2 has never been tested outside its 2024-10..2026-10 baseline: no independent M15 index history existed (TRADEDEN_STRATEGY_AUDIT_2026-12). This is its first and only out-of-sample test; the rule, sessions and parameters are exactly the live ones. SUPERSEDES H-O1 (owner approved 2026-12-21) for one reason only: H-O1 did not declare its sealed dataset in data.sealed, so signal_intel.sealed refuses to open bars for it. Rules, parameters, costs, comparator and all pass criteria are byte-identical to H-O1; the dataset (cTrader 2016-01-03..2021-12-31 M15/H1) was sealed before this spec and no returns were viewed. A full pass is recorded with the registry verdict PROMISING.",
+ "next_if_rejected": "Close orb_v2 as a publishing candidate (return it to EXPERIMENTAL for live recording); no variants on this data.",
+ "next_if_passed": "independent verdict PASSED is recorded for orb_v2; promotion still needs every forward requirement (>= 60 gate-passing paper signals etc.).",
+ "author": "Claude (session for J. Katumba)",
+ "created": "2026-12-21",
+ "supersedes": "H-O1"
+}
