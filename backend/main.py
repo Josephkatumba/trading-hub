@@ -270,6 +270,8 @@ from ctrader_openapi import service as ctrader_openapi_service
 app.include_router(ctrader_openapi_router)
 from publication.api import router as publication_router
 app.include_router(publication_router)
+from quant_research.api import router as quant_research_router
+app.include_router(quant_research_router)
 
 app.add_middleware(
     CORSMiddleware,

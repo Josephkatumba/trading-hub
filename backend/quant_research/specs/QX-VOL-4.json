@@ -1,0 +1,86 @@
+{
+ "id": "QX-VOL-4",
+ "title": "Volatility-scaled exposure after costs",
+ "family": "quant volatility",
+ "lab": "volatility",
+ "model": "vol_target",
+ "kind": "vol_target",
+ "question": "Would a long-only mean-variance investor have been better off scaling exposure by the EWMA forecast, after trading costs?",
+ "concepts": [
+  "volatility"
+ ],
+ "mechanism": "If variance is predictable and expected return does not rise with it, cutting exposure in turbulent periods raises utility.",
+ "instruments": [
+  "XAUUSD",
+  "BTCUSD",
+  "ETHUSD",
+  "EURUSD",
+  "GBPUSD",
+  "GBPJPY",
+  "USDJPY",
+  "NAS100",
+  "US500",
+  "GER40",
+  "USDCHF",
+  "USDCAD",
+  "AUDUSD",
+  "NZDUSD",
+  "XAGUSD",
+  "EURJPY"
+ ],
+ "rules": {
+  "horizon": "one day ahead",
+  "information": "forecast for day t uses closes up to day t-1",
+  "estimation": "re-estimated at each fold on purged training days only",
+  "costs": "half the larger of recorded and live-median spread, plus half the round-turn commission, on every change of exposure; repeated at 0x, 2x and 3x"
+ },
+ "data": {
+  "development": "platform quarterly folds 2024-10-15 -> 2026-04-01 on the D1/M15 cache; parameters from all days ending 5 days before each fold",
+  "replication": "2026-04-01 -> 2026-10-12, previously viewed by earlier programmes: a consistency check, not independent evidence",
+  "forward": "days after registration"
+ },
+ "folds": "platform",
+ "source": "cache",
+ "settings": {
+  "lambda": 0.94,
+  "cap": 2.0,
+  "gamma": 5.0,
+  "spread_floor": {
+   "AUDUSD": 1e-05,
+   "BTCUSD": 5.0,
+   "ETHUSD": 2.96,
+   "EURJPY": 0.01,
+   "EURUSD": 0.0,
+   "GBPJPY": 0.007,
+   "GBPUSD": 2e-05,
+   "GER40": 0.5,
+   "NAS100": 1.0,
+   "NZDUSD": 2e-05,
+   "US500": 0.5,
+   "USDCAD": 2e-05,
+   "USDCHF": 1e-05,
+   "USDJPY": 0.001,
+   "XAGUSD": 0.011,
+   "XAUUSD": 0.1
+  }
+ },
+ "loss": "Negative daily quadratic utility after costs, in percent",
+ "baselines": [
+  "constant"
+ ],
+ "baseline_note": "constant = exposure fixed at 1, the same volatility target",
+ "comparator": "constant",
+ "pass_criteria": [
+  ">= 250 out-of-sample development days per instrument, otherwise INCONCLUSIVE",
+  "one-sided Diebold-Mariano test (HAC, small-sample corrected) against every baseline; the largest p-value, Holm-corrected across all listed instruments, < 0.05, otherwise REJECTED",
+  "better than every baseline in >= 2/3 of walk-forward folds",
+  "better than every baseline in every robustness variant",
+  "better than every baseline in the later replication period",
+  "VALIDATED only after a separate test on >= 60 days dated after registration"
+ ],
+ "max_configs": 1,
+ "holm_family": "QX-VOL-4",
+ "novelty": "First economic test of a volatility forecast here. It is not a directional rule and proposes no entry. Spread floors are the 2026-12-03 live medians.",
+ "author": "Claude (session for J. Katumba)",
+ "created": "2026-12-28"
+}

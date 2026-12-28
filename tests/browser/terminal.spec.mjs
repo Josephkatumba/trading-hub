@@ -43,7 +43,7 @@ test("terminal: every page renders from engine data without runtime errors", asy
   await page.goto("/");
   await expect(page.locator(".wordmark")).toContainText("TRADEDEN");
   await expect(page.locator("#ovMarkets")).toContainText("XAUUSD");
-  for (const [id, text] of [["radar", "Market Radar"], ["analyst", "AI Analyst"], ["signals", "Signal Centre"], ["lab", "Strategy Lab"], ["participation", "Strategy Participation"], ["portfolio", "Portfolio"], ["analytics", "Analytics"], ["history", "Trade History"], ["settings", "Settings"]]) {
+  for (const [id, text] of [["radar", "Market Radar"], ["analyst", "AI Analyst"], ["signals", "Signal Centre"], ["lab", "Strategy Lab"], ["participation", "Strategy Participation"], ["quant", "QUANT"], ["portfolio", "Portfolio"], ["analytics", "Analytics"], ["history", "Trade History"], ["settings", "Settings"]]) {
     await page.locator(`[data-nav="${id}"]`).click();
     await expect(page.locator("#pgTitle")).toHaveText(text);
     await expect(page.locator(".page h1")).toBeVisible();
@@ -89,7 +89,7 @@ test("terminal: light and dark themes switch instantly, persist, and theme every
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   // Every page renders in light mode; the keyboard shortcut switches back.
-  for (const id of ["overview", "radar", "analyst", "signals", "lab", "participation", "portfolio", "analytics", "history", "settings"]) {
+  for (const id of ["overview", "radar", "analyst", "signals", "lab", "participation", "quant", "portfolio", "analytics", "history", "settings"]) {
     await page.locator(`[data-nav="${id}"]`).click();
     await expect(page.locator(".page h1")).toBeVisible();
   }

@@ -43,7 +43,7 @@
     radial-gradient(900px 560px at -8% 108%, rgba(47, 213, 154, .06), transparent 60%),
     radial-gradient(700px 420px at 48% 120%, rgba(169, 139, 255, .05), transparent 60%);
   --chart-crosshair: rgba(140, 160, 190, .35); --chart-label: #1b2433;
-  --sec-overview: #4f9dff; --sec-radar: #38d6f5; --sec-analyst: #a98bff; --sec-signals: #2fd59a; --sec-lab: #8b93ff;
+  --sec-overview: #4f9dff; --sec-radar: #38d6f5; --sec-analyst: #a98bff; --sec-signals: #2fd59a; --sec-lab: #8b93ff; --sec-quant: #c084fc;
   --sec-portfolio: #2dd4bf; --sec-participation: #f6b94a; --sec-analytics: #5aa8ff; --sec-history: #94a8d6; --sec-settings: #8a97b1;
   color-scheme: dark;
 }
@@ -81,7 +81,7 @@
   --body-glow: radial-gradient(1100px 620px at 92% -12%, rgba(37, 99, 235, .06), transparent 60%),
     radial-gradient(900px 560px at -8% 108%, rgba(11, 138, 92, .035), transparent 60%);
   --chart-crosshair: rgba(71, 85, 105, .38); --chart-label: #334155;
-  --sec-overview: #2563eb; --sec-radar: #0e7490; --sec-analyst: #7c3aed; --sec-signals: #0b8a5c; --sec-lab: #4f46e5;
+  --sec-overview: #2563eb; --sec-radar: #0e7490; --sec-analyst: #7c3aed; --sec-signals: #0b8a5c; --sec-lab: #4f46e5; --sec-quant: #9333ea;
   --sec-portfolio: #0f766e; --sec-participation: #b45309; --sec-analytics: #2563eb; --sec-history: #475569; --sec-settings: #64748b;
   color-scheme: light;
 }
@@ -115,7 +115,7 @@ a { color: var(--accent); text-decoration: none; }
 
 /* Section identities */
 [data-sec="overview"] { --sec: var(--sec-overview); } [data-sec="radar"] { --sec: var(--sec-radar); } [data-sec="analyst"] { --sec: var(--sec-analyst); }
-[data-sec="signals"] { --sec: var(--sec-signals); } [data-sec="lab"] { --sec: var(--sec-lab); } [data-sec="portfolio"] { --sec: var(--sec-portfolio); }
+[data-sec="signals"] { --sec: var(--sec-signals); } [data-sec="lab"] { --sec: var(--sec-lab); } [data-sec="quant"] { --sec: var(--sec-quant); } [data-sec="portfolio"] { --sec: var(--sec-portfolio); }
 [data-sec="analytics"] { --sec: var(--sec-analytics); } [data-sec="participation"] { --sec: var(--sec-participation); } [data-sec="history"] { --sec: var(--sec-history); } [data-sec="settings"] { --sec: var(--sec-settings); }
 
 /* ── Shell ──────────────────────────────────────────────── */
@@ -135,7 +135,7 @@ a { color: var(--accent); text-decoration: none; }
 .nav.on::before { content: ""; position: absolute; left: -10px; top: 9px; bottom: 9px; width: 3px; border-radius: 3px; background: var(--sec); box-shadow: 0 0 14px var(--sec); }
 .nav.on .ic { color: var(--sec); }
 .nav[data-nav="overview"] { --sec: var(--sec-overview); } .nav[data-nav="radar"] { --sec: var(--sec-radar); } .nav[data-nav="analyst"] { --sec: var(--sec-analyst); } .nav[data-nav="signals"] { --sec: var(--sec-signals); }
-.nav[data-nav="lab"] { --sec: var(--sec-lab); } .nav[data-nav="portfolio"] { --sec: var(--sec-portfolio); } .nav[data-nav="analytics"] { --sec: var(--sec-analytics); } .nav[data-nav="participation"] { --sec: var(--sec-participation); } .nav[data-nav="history"] { --sec: var(--sec-history); } .nav[data-nav="settings"] { --sec: var(--sec-settings); }
+.nav[data-nav="lab"] { --sec: var(--sec-lab); } .nav[data-nav="quant"] { --sec: var(--sec-quant); } .nav[data-nav="portfolio"] { --sec: var(--sec-portfolio); } .nav[data-nav="analytics"] { --sec: var(--sec-analytics); } .nav[data-nav="participation"] { --sec: var(--sec-participation); } .nav[data-nav="history"] { --sec: var(--sec-history); } .nav[data-nav="settings"] { --sec: var(--sec-settings); }
 .nav kbd { margin-left: auto; font: 500 9.5px var(--mono); color: var(--t4); border: 1px solid var(--line2); border-radius: 4px; padding: 0 4px; }
 .nav .count { margin-left: auto; font: 600 9.5px var(--mono); color: var(--on-up); background: var(--up); border-radius: 9px; padding: 1px 6px; }
 .sb-foot { border-top: 1px solid var(--line); padding: 10px; display: flex; flex-direction: column; gap: 2px; }

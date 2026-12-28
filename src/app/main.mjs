@@ -17,6 +17,8 @@ const PAGES = [
   { id: "analytics", label: "Analytics", icon: "analytics", load: () => import("./pages/analytics.mjs") },
   { id: "history", label: "Trade History", icon: "history", load: () => import("./pages/history.mjs") },
   { id: "settings", label: "Settings", icon: "settings", load: () => import("./pages/settings.mjs") },
+  // Last in the array so the existing number shortcuts keep their pages; the sidebar shows it first in its own group.
+  { id: "quant", label: "QUANT", icon: "quant", key: "q", load: () => import("./pages/quant.mjs") },
 ];
 const byId = Object.fromEntries(PAGES.map(p => [p.id, p]));
 const pref = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
@@ -36,6 +38,8 @@ function shell() {
       <nav class="sb-nav">
         <div class="sb-sec">Markets</div>
         ${PAGES.slice(0, 5).map(navItem).join("")}
+        <div class="sb-sec">Quant</div>
+        ${navItem(PAGES[11])}
         <div class="sb-sec">Research</div>
         ${PAGES.slice(5, 7).map(navItem).join("")}
         <div class="sb-sec">Performance</div>
@@ -65,7 +69,7 @@ function shell() {
   </div>`;
   bindShell();
 }
-const navItem = (p, i) => `<button class="nav" data-nav="${p.id}" data-tip="${esc(p.label)}">${icon(p.icon)}<span>${p.label}</span>${p.id === "signals" ? `<em class="count" id="sigCount" hidden></em>` : ""}${PAGES.indexOf(p) < 10 ? `<kbd>${(PAGES.indexOf(p) + 1) % 10}</kbd>` : ""}</button>`;
+const navItem = (p, i) => `<button class="nav" data-nav="${p.id}" data-tip="${esc(p.label)}">${icon(p.icon)}<span>${p.label}</span>${p.id === "signals" ? `<em class="count" id="sigCount" hidden></em>` : ""}${PAGES.indexOf(p) < 10 ? `<kbd>${(PAGES.indexOf(p) + 1) % 10}</kbd>` : p.key ? `<kbd>${p.key}</kbd>` : ""}</button>`;
 
 function bindShell() {
   const td = document.getElementById("td");
@@ -270,6 +274,7 @@ document.addEventListener("keydown", e => {
   if (e.key === "/") { const s = document.querySelector("[data-search]"); if (s) { s.focus(); e.preventDefault(); } return; }
   if (e.key === "r") { store.refreshAll(); toast("Refreshing engine data", { record: false, ms: 1500 }); }
   if (e.key === "t") { toggleTheme(); }
+  if (e.key === "q") { go("quant"); }
 });
 
 function start() {

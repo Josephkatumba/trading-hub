@@ -1,0 +1,71 @@
+{
+ "id": "QX-BAY-1",
+ "title": "Bayesian probability of an up day",
+ "family": "quant probability",
+ "lab": "probability",
+ "model": "beta_binomial",
+ "kind": "bayes_direction",
+ "question": "Does knowing today's direction and volatility change the probability that tomorrow closes up?",
+ "concepts": [
+  "momentum",
+  "volatility"
+ ],
+ "mechanism": "Serial dependence in daily returns, conditional on volatility, would move the posterior away from the base rate.",
+ "instruments": [
+  "XAUUSD",
+  "BTCUSD",
+  "ETHUSD",
+  "EURUSD",
+  "GBPUSD",
+  "GBPJPY",
+  "USDJPY",
+  "NAS100",
+  "US500",
+  "GER40",
+  "USDCHF",
+  "USDCAD",
+  "AUDUSD",
+  "NZDUSD",
+  "XAGUSD",
+  "EURJPY"
+ ],
+ "rules": {
+  "horizon": "one day ahead",
+  "information": "forecast for day t uses closes up to day t-1",
+  "estimation": "re-estimated at each fold on purged training days only",
+  "costs": "Not applicable: this scores a forecast, no position is taken."
+ },
+ "data": {
+  "development": "platform quarterly folds 2024-10-15 -> 2026-04-01 on the D1/M15 cache; parameters from all days ending 5 days before each fold",
+  "replication": "2026-04-01 -> 2026-10-12, previously viewed by earlier programmes: a consistency check, not independent evidence",
+  "forward": "days after registration"
+ },
+ "folds": "platform",
+ "source": "cache",
+ "settings": {
+  "kappa": 20,
+  "robust_kappas": [
+   5,
+   100
+  ]
+ },
+ "loss": "Log score of the probability forecast",
+ "baselines": [
+  "base_rate"
+ ],
+ "baseline_note": "base_rate = the same Bayesian updating without any condition",
+ "comparator": "base_rate",
+ "pass_criteria": [
+  ">= 250 out-of-sample development days per instrument, otherwise INCONCLUSIVE",
+  "one-sided Diebold-Mariano test (HAC, small-sample corrected) against every baseline; the largest p-value, Holm-corrected across all listed instruments, < 0.05, otherwise REJECTED",
+  "better than every baseline in >= 2/3 of walk-forward folds",
+  "better than every baseline in every robustness variant",
+  "better than every baseline in the later replication period",
+  "VALIDATED only after a separate test on >= 60 days dated after registration"
+ ],
+ "max_configs": 1,
+ "holm_family": "QX-BAY-1",
+ "novelty": "V8 screened 180 price-only behaviours on H1 bars and none was significant. This asks the same of daily closes with a proper probability score, on already spent history. A null result is expected.",
+ "author": "Claude (session for J. Katumba)",
+ "created": "2026-12-28"
+}

@@ -1,0 +1,73 @@
+{
+ "id": "QX-REG-1",
+ "title": "Two-regime HMM density forecast",
+ "family": "quant regime",
+ "lab": "regime",
+ "model": "hmm",
+ "kind": "hmm_density",
+ "question": "Does a two-regime Hidden Markov Model describe tomorrow's return distribution better than normal, EWMA and GARCH densities?",
+ "concepts": [
+  "regime",
+  "volatility"
+ ],
+ "mechanism": "If markets switch between calm and turbulent regimes, a mixture weighted by the filtered regime probability should fit tails and centre better.",
+ "instruments": [
+  "XAUUSD",
+  "BTCUSD",
+  "ETHUSD",
+  "EURUSD",
+  "GBPUSD",
+  "GBPJPY",
+  "USDJPY",
+  "NAS100",
+  "US500",
+  "GER40",
+  "USDCHF",
+  "USDCAD",
+  "AUDUSD",
+  "NZDUSD",
+  "XAGUSD",
+  "EURJPY"
+ ],
+ "rules": {
+  "horizon": "one day ahead",
+  "information": "forecast for day t uses closes up to day t-1",
+  "estimation": "re-estimated at each fold on purged training days only",
+  "costs": "Not applicable: this scores a forecast, no position is taken."
+ },
+ "data": {
+  "development": "platform quarterly folds 2024-10-15 -> 2026-04-01 on the D1/M15 cache; parameters from all days ending 5 days before each fold",
+  "replication": "2026-04-01 -> 2026-10-12, previously viewed by earlier programmes: a consistency check, not independent evidence",
+  "forward": "days after registration"
+ },
+ "folds": "platform",
+ "source": "cache",
+ "settings": {
+  "lambda": 0.94,
+  "states": 2,
+  "robust_states": [
+   3
+  ]
+ },
+ "loss": "Negative log predictive density of the daily return",
+ "baselines": [
+  "iid_normal",
+  "ewma_normal",
+  "garch_normal"
+ ],
+ "baseline_note": "normal densities with constant, EWMA and GARCH variance",
+ "comparator": "iid_normal, ewma_normal, garch_normal",
+ "pass_criteria": [
+  ">= 250 out-of-sample development days per instrument, otherwise INCONCLUSIVE",
+  "one-sided Diebold-Mariano test (HAC, small-sample corrected) against every baseline; the largest p-value, Holm-corrected across all listed instruments, < 0.05, otherwise REJECTED",
+  "better than every baseline in >= 2/3 of walk-forward folds",
+  "better than every baseline in every robustness variant",
+  "better than every baseline in the later replication period",
+  "VALIDATED only after a separate test on >= 60 days dated after registration"
+ ],
+ "max_configs": 1,
+ "holm_family": "QX-REG-1",
+ "novelty": "V3 tested rule-based gold regimes as trading filters and found that volatility regimes persist while trend regimes do not. This tests a fitted regime model as a density forecast.",
+ "author": "Claude (session for J. Katumba)",
+ "created": "2026-12-28"
+}
